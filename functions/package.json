@@ -1,33 +1,60 @@
 {
-  "name": "functions",
+  "name": "jukebox-backend",
+  "version": "1.0.0",
+  "description": "Firebase backend for Jukebox application",
+  "main": "lib/index.js",
   "scripts": {
-    "lint": "eslint .",
     "build": "tsc",
     "build:watch": "tsc --watch",
-    "serve": "npm run build && firebase emulators:start --only functions",
-    "shell": "npm run build && firebase functions:shell",
-    "start": "npm run shell",
-    "deploy": "firebase deploy --only functions",
-    "logs": "firebase functions:log"
+    "dev": "tsx watch src/index.ts",
+    "dev:debug": "NODE_OPTIONS=--enable-source-maps tsx --inspect=9229 --clear-screen=false watch src/index.ts",
+    "start": "node lib/index.js",
+    "deploy:dev": "firebase use dev && firebase deploy --only functions",
+    "deploy:dev2": "firebase use dev2 && firebase deploy --only functions",
+    "deploy:stage": "firebase use stage && firebase deploy --only functions",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "lint": "eslint --ext .js,.ts .",
+    "lint:fix": "eslint --ext .js,.ts . --fix"
   },
   "engines": {
     "node": "22"
   },
-  "main": "lib/index.js",
   "dependencies": {
-    "firebase-admin": "^12.6.0",
-    "firebase-functions": "^6.0.1"
+    "axios": "^1.11.0",
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.1",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.0.1",
+    "firebase-admin": "^13.4.0",
+    "firebase-functions": "^6.4.0",
+    "helmet": "^8.1.0",
+    "morgan": "^1.10.0",
+    "swagger-jsdoc": "^6.2.8",
+    "swagger-ui-express": "^5.0.1",
+    "zod": "^4.0.17"
   },
   "devDependencies": {
-    "@eslint/js": "^9.35.0",
-    "@typescript-eslint/eslint-plugin": "^8.42.0",
-    "@typescript-eslint/parser": "^8.42.0",
-    "eslint": "^9.35.0",
+    "@types/cors": "^2.8.13",
+    "@types/express": "^5.0.3",
+    "@types/express-rate-limit": "^5.1.3",
+    "@types/jest": "^30.0.0",
+    "@types/morgan": "^1.9.4",
+    "@types/node": "^24.2.1",
+    "@types/swagger-jsdoc": "^6.0.4",
+    "@types/swagger-ui-express": "^4.1.8",
+    "@typescript-eslint/eslint-plugin": "^8.39.1",
+    "@typescript-eslint/parser": "^8.39.1",
+    "eslint": "^9.33.0",
     "eslint-config-google": "^0.14.0",
     "eslint-plugin-import": "^2.25.4",
     "firebase-functions-test": "^3.1.0",
-    "typescript": "^5.9.2",
-    "typescript-eslint": "^8.42.0"
+    "globals": "^16.3.0",
+    "jest": "^30.0.5",
+    "ts-jest": "^29.4.1",
+    "tsx": "^4.20.5",
+    "typescript": "^5.0.0"
   },
+  "type": "module",
   "private": true
 }

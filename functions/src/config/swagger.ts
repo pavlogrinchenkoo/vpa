@@ -1,0 +1,490 @@
+import swaggerJsdoc from "swagger-jsdoc";
+import swaggerUi from "swagger-ui-express";
+
+const options: swaggerJsdoc.Options = {
+  definition: {
+    openapi: "3.0.0",
+    info: {
+      title: "Jukebox Backend API",
+      version: "1.0.0",
+      description: "Firebase Phone Authentication API for Jukebox application",
+      contact: {
+        name: "API Support",
+        email: "support@jukebox.com",
+      },
+    },
+    servers: [
+      {
+        url: process.env.NODE_ENV === "production" 
+          ? "https://your-production-url.com" 
+          : "http://localhost:3000",
+        description: process.env.NODE_ENV === "production" 
+          ? "Production server" 
+          : "Development server",
+      },
+    ],
+    components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: "http",
+          scheme: "bearer",
+          bearerFormat: "JWT",
+          description: "Firebase ID Token",
+        },
+      },
+      schemas: {
+        // Auth Schemas
+        PhoneAuthStartRequest: {
+          type: "object",
+          required: ["phone"],
+          properties: {
+            phone: {
+              type: "string",
+              description: "Phone number in international format",
+              example: "+1234567890",
+            },
+            recaptchaToken: {
+              type: "string",
+              description: "Optional reCAPTCHA token for spam protection",
+            },
+          },
+        },
+        PhoneAuthStartResponse: {
+          type: "object",
+          properties: {
+            sessionInfo: {
+              type: "string",
+              description: "Session info for code verification",
+              example: "session_info_token_here"
+            },
+            success: {
+              type: "boolean",
+              example: true,
+            },
+          },
+        },
+        PhoneAuthVerifyRequest: {
+          type: "object",
+          required: ["sessionInfo", "code"],
+          properties: {
+            sessionInfo: {
+              type: "string",
+              description: "Session info from phone auth start",
+            },
+            code: {
+              type: "string",
+              description: "SMS verification code",
+              example: "123456",
+            },
+          },
+        },
+        PhoneAuthVerifyResponse: {
+          type: "object",
+          properties: {
+            idToken: {
+              type: "string",
+              description: "Firebase ID token",
+            },
+            refreshToken: {
+              type: "string", 
+              description: "Firebase refresh token",
+            },
+            user: {
+              type: "object",
+              properties: {
+                uid: {
+                  type: "string",
+                  description: "Firebase user ID",
+                },
+                phoneNumber: {
+                  type: "string",
+                  description: "User phone number",
+                },
+              },
+            },
+            success: {
+              type: "boolean",
+              example: true,
+            },
+          },
+        },
+        UserProfile: {
+          type: "object",
+          properties: {
+            uid: {
+              type: "string",
+              description: "Firebase user ID",
+            },
+            phoneNumber: {
+              type: "string",
+              description: "User phone number",
+            },
+            customClaims: {
+              type: "object",
+              description: "Custom claims from Firebase",
+              additionalProperties: true,
+            },
+          },
+        },
+        AuthStatusResponse: {
+          type: "object",
+          properties: {
+            isAuthenticated: {
+              type: "boolean",
+              description: "Whether user is authenticated",
+            },
+            user: {
+              oneOf: [
+                {$ref: "#/components/schemas/UserProfile"},
+                {type: "null"},
+              ],
+            },
+          },
+        },
+        // User Schemas
+        User: {
+          type: "object",
+          properties: {
+            id: {
+              type: "string",
+              description: "User ID",
+            },
+            name: {
+              type: "string",
+              description: "User name",
+              example: "John Doe",
+            },
+            email: {
+              type: "string",
+              format: "email",
+              description: "User email address",
+              example: "john.doe@example.com",
+            },
+            createdAt: {
+              type: "string",
+              format: "date-time",
+              description: "User creation timestamp",
+            },
+            updatedAt: {
+              type: "string",
+              format: "date-time",
+              description: "User last update timestamp",
+            },
+          },
+        },
+        CreateUserRequest: {
+          type: "object",
+          required: ["name", "uid"],
+          properties: {
+            name: {
+              type: "string",
+              description: "User name",
+              example: "John Doe",
+            },
+            uid: {
+              type: "string",
+              description: "Firebase UID (will be used as User document ID)",
+              example: "abc123UID",
+            },
+            email: {
+              type: "string",
+              format: "email",
+              description: "User email address (optional)",
+              example: "john.doe@example.com",
+            },
+            phoneNumber: {
+              type: "string",
+              description: "User phone number in E.164 (optional)",
+              example: "+1234567890",
+            },
+          },
+        },
+        UpdateUserRequest: {
+          type: "object",
+          properties: {
+            name: {
+              type: "string",
+              description: "User name",
+              example: "John Doe",
+            },
+            email: {
+              type: "string",
+              format: "email",
+              description: "User email address",
+              example: "john.doe@example.com",
+            },
+          },
+        },
+        // Generic Response Schemas
+        SuccessResponse: {
+          type: "object",
+          properties: {
+            success: {
+              type: "boolean",
+              example: true,
+            },
+          },
+        },
+        HealthResponse: {
+          type: "object",
+          properties: {
+            status: {
+              type: "string",
+              example: "healthy",
+            },
+            timestamp: {
+              type: "string",
+              format: "date-time",
+            },
+            environment: {
+              type: "string",
+              example: "development",
+            },
+          },
+        },
+        ErrorResponse: {
+          type: "object",
+          properties: {
+            status: {
+              type: "integer",
+              description: "HTTP status code",
+              example: 400,
+            },
+            title: {
+              type: "string",
+              description: "Error message",
+              example: "Validation error",
+            },
+            code: {
+              type: "string",
+              description: "Error code",
+              example: "VALIDATION_ERROR",
+            },
+          },
+        },
+        // Venue Schemas
+        VenueLocation: {
+          type: "object",
+          required: ["address", "latitude", "longitude"],
+          properties: {
+            address: {type: "string", description: "Physical address of the venue"},
+            latitude: {type: "number", description: "Latitude coordinate"},
+            longitude: {type: "number", description: "Longitude coordinate"},
+          },
+        },
+        VenueModerator: {
+          type: "object",
+          required: ["role", "userId"],
+          properties: {
+            role: {type: "string", enum: ["admin", "moderator", "user", "owner"], description: "User role in the venue"},
+            userId: {type: "string", description: "Firebase UID (equals User document ID)"},
+          },
+        },
+        Venue: {
+          type: "object",
+          properties: {
+            id: {type: "string", description: "Venue ID"},
+            name: {type: "string"},
+            description: {type: "string"},
+            radius: {type: "string", enum: ["small", "medium", "large"]},
+            location: {$ref: "#/components/schemas/VenueLocation"},
+            moderators: {
+              type: "array",
+              items: {$ref: "#/components/schemas/VenueModerator"},
+              minItems: 1,
+            },
+            type: {type: "string", enum: ["public", "private"]},
+            logoUrl: {type: "string"},
+            genres: {type: "array", items: {type: "string"}},
+            createdAt: {type: "string", format: "date-time"},
+            updatedAt: {type: "string", format: "date-time"},
+          },
+        },
+        VenueUpdate: {
+          type: "object",
+          properties: {
+            name: {type: "string"},
+            description: {type: "string"},
+            radius: {type: "string", enum: ["small", "medium", "large"]},
+            location: {$ref: "#/components/schemas/VenueLocation"},
+            moderators: {type: "array", items: {$ref: "#/components/schemas/VenueModerator"}, minItems: 1},
+            type: {type: "string", enum: ["public", "private"]},
+            logoUrl: {type: "string"},
+            genres: {type: "array", items: {type: "string"}},
+          },
+        },
+        // Spotify/Search Schemas
+        SpotifyArtist: {
+          type: "object",
+          properties: {
+            id: {type: "string"},
+            name: {type: "string"},
+            genres: {type: "array", items: {type: "string"}},
+          },
+        },
+        SpotifyTrack: {
+          type: "object",
+          properties: {
+            id: {type: "string"},
+            name: {type: "string"},
+            uri: {type: "string"},
+            artists: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  id: {type: "string"},
+                  name: {type: "string"},
+                },
+              },
+            },
+            imageUrl: {type: "string"},
+          },
+        },
+        TrackWithEligibility: {
+          allOf: [
+            {$ref: "#/components/schemas/SpotifyTrack"},
+            {
+              type: "object",
+              properties: {
+                allowed: {type: "boolean"},
+                matchedGenres: {type: "array", items: {type: "string"}},
+              },
+            },
+          ],
+        },
+        SearchResponse: {
+          type: "object",
+          properties: {
+            items: {type: "array", items: {$ref: "#/components/schemas/TrackWithEligibility"}},
+            limit: {type: "integer"},
+            offset: {type: "integer"},
+            total: {type: "integer"},
+          },
+        },
+        // --- Queue Schemas ---
+        QueueRequestedBy: {
+          type: "object",
+          properties: {
+            id: {type: "string"},
+            role: {type: "string", enum: ["owner", "admin", "moderator", "user"]},
+            name: {type: "string"},
+          },
+        },
+        QueueItem: {
+          type: "object",
+          properties: {
+            id: {type: "string", description: "UUID"},
+            uri: {type: "string"},
+            trackId: {type: "string"},
+            title: {type: "string"},
+            artists: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {id: {type: "string"}, name: {type: "string"}},
+              },
+            },
+            imageUrl: {oneOf: [{type: "string"}, {type: "null"}]},
+            requestedBy: {$ref: "#/components/schemas/QueueRequestedBy"},
+            priceCents: {oneOf: [{type: "integer"}, {type: "null"}]},
+            state: {type: "string", enum: ["queued", "playing", "done"]},
+            position: {type: "integer"},
+            createdAt: {type: "integer", description: "epoch ms"},
+            startedAt: {type: "integer"},
+            endedAt: {type: "integer"},
+            durationMs: {type: "integer"},
+            endedReason: {
+              oneOf: [
+                {type: "string", enum: ["finished", "skipped", "admin_removed", "external_removed", "error"]},
+                {type: "null"},
+              ],
+            },
+            external: {type: "boolean"},
+          },
+        },
+        NowPlaying: {
+          type: "object",
+          properties: {
+            uri: {type: "string"},
+            trackId: {type: "string"},
+            title: {type: "string"},
+            artists: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {id: {type: "string"}, name: {type: "string"}},
+              },
+            },
+            imageUrl: {oneOf: [{type: "string"}, {type: "null"}]},
+            isPlaying: {type: "boolean"},
+            progressMs: {type: "integer"},
+            durationMs: {type: "integer"},
+            startedAt: {type: "integer"},
+            contextUri: {type: "string"},
+          },
+        },
+        Queue: {
+          type: "object",
+          properties: {
+            id: {type: "string"},
+            venueId: {type: "string"},
+            status: {type: "string", enum: ["active", "archived"]},
+            playlistId: {type: "string"},
+            snapshotId: {oneOf: [{type: "string"}, {type: "null"}]},
+            deviceId: {type: "string"},
+            version: {type: "integer"},
+            items: {type: "array", items: {$ref: "#/components/schemas/QueueItem"}},
+            nowPlaying: {oneOf: [{$ref: "#/components/schemas/NowPlaying"}, {type: "null"}]},
+            lastSyncAt: {type: "integer"},
+            autoSync: {type: "boolean"},
+            sourceOfTruth: {type: "string", enum: ["spotify"], description: "Source of truth for sync"},
+            createdAt: {type: "integer"},
+            updatedAt: {type: "integer"},
+          },
+        },
+        QueueAddItemRequest: {
+          type: "object",
+          required: ["uri", "trackId", "title", "artists"],
+          properties: {
+            uri: {type: "string", description: "spotify:track:..."},
+            trackId: {type: "string"},
+            title: {type: "string"},
+            artists: {
+              type: "array",
+              items: {
+                type: "object",
+                required: ["id", "name"],
+                properties: {id: {type: "string"}, name: {type: "string"}},
+              },
+            },
+            imageUrl: {oneOf: [{type: "string"}, {type: "null"}]},
+            priceCents: {oneOf: [{type: "integer", minimum: 0}, {type: "null"}]},
+          },
+        },
+        MoveItemRequest: {
+          type: "object",
+          required: ["insertBefore"],
+          properties: {
+            insertBefore: {type: "integer", minimum: 0},
+          },
+        },
+        SyncStateResponse: {
+          type: "object",
+          properties: {
+            running: {type: "boolean"},
+          },
+        },
+      },
+    },
+    security: [],
+  },
+  apis: [
+    "./src/routes/*.ts",
+    "./src/app.ts",
+  ],
+};
+
+const specs = swaggerJsdoc(options);
+
+export {specs, swaggerUi};
