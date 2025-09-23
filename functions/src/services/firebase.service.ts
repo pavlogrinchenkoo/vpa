@@ -363,6 +363,60 @@ export class FirebaseService {
       return false;
     }
   }
+
+  /**
+   * Create a new user with Firebase Admin SDK
+   * @param email User email
+   * @param password User password
+   * @param userProps Additional user properties
+   */
+  async createUser(email: string, password: string, userProps?: {
+    displayName?: string;
+    phoneNumber?: string;
+  }): Promise<admin.auth.UserRecord> {
+    try {
+      const auth = getAuth();
+      const userRecord = await auth.createUser({
+        email,
+        password,
+        displayName: userProps?.displayName,
+        phoneNumber: userProps?.phoneNumber,
+      });
+      return userRecord;
+    } catch (error) {
+      logError(error as Error, "FirebaseService.createUser");
+      throw handleFirebaseError(error);
+    }
+  }
+
+  /**
+   * Delete a user by UID
+   * @param uid User ID to delete
+   */
+  async deleteUser(uid: string): Promise<void> {
+    try {
+      const auth = getAuth();
+      await auth.deleteUser(uid);
+    } catch (error) {
+      logError(error as Error, "FirebaseService.deleteUser");
+      throw handleFirebaseError(error);
+    }
+  }
+
+  /**
+   * Create a custom token for a user
+   * @param uid User ID
+   * @param claims Optional custom claims
+   */
+  async createCustomToken(uid: string, claims?: Record<string, unknown>): Promise<string> {
+    try {
+      const auth = getAuth();
+      return await auth.createCustomToken(uid, claims);
+    } catch (error) {
+      logError(error as Error, "FirebaseService.createCustomToken");
+      throw handleFirebaseError(error);
+    }
+  }
 }
 
 // Lazy initialization to ensure environment variables are loaded
@@ -419,5 +473,20 @@ export const firebaseService = {
 
   async validateFirebaseUid(uid: string): Promise<boolean> {
     return this.instance.validateFirebaseUid(uid);
+  },
+
+  async createUser(email: string, password: string, userProps?: {
+    displayName?: string;
+    phoneNumber?: string;
+  }): Promise<admin.auth.UserRecord> {
+    return this.instance.createUser(email, password, userProps);
+  },
+
+  async deleteUser(uid: string): Promise<void> {
+    return this.instance.deleteUser(uid);
+  },
+
+  async createCustomToken(uid: string, claims?: Record<string, unknown>): Promise<string> {
+    return this.instance.createCustomToken(uid, claims);
   }
 };

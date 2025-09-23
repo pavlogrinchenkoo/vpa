@@ -6,6 +6,7 @@ import admin from "firebase-admin";
 import {initializeFirebaseAdmin, getFirestore} from "./config/firebase.js";
 import {generalRateLimit} from "./middleware/auth.js";
 import authRoutes from "./routes/auth.js";
+import userRoutes from "./routes/user.js"; 
 import {specs, swaggerUi} from "./config/swagger.js";
 import {AppError, sendErrorResponse, logError} from "./utils/errors.js";
 
@@ -67,7 +68,7 @@ const corsOptions = {
       ? process.env.ALLOWED_ORIGINS?.split(",") || ["https://yourdomain.com"]
       : ["http://localhost:3000", "http://localhost:3001", "http://127.0.0.1:3000"],
   credentials: false, // No cookies used with bearer tokens
-  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
   maxAge: 86400, // 24 hours
 };
@@ -120,6 +121,7 @@ app.use(
 
 // Routes
 app.use("/auth", authRoutes);
+app.use("/users", userRoutes); 
 
 /**
  * @swagger
@@ -168,6 +170,10 @@ app.get("/", (_req, res) => {
         "GET /users/me": "Get current user profile (requires bearer token)",
         "PUT /users/me": "Update current user profile (requires bearer token)",
         "DELETE /users/me": "Delete current user account (requires bearer token)",
+        "GET /users": "Get all users",
+        "GET /users/{id}": "Get user by ID",
+        "PUT /users/{id}": "Update user by ID",
+        "DELETE /users/{id}": "Delete user by ID",
       },
       health: "GET /health",
     },

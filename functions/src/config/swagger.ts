@@ -155,10 +155,19 @@ const options: swaggerJsdoc.Options = {
               example: "John Doe",
             },
             email: {
+              oneOf: [
+                {
+                  type: "string",
+                  format: "email",
+                  description: "User email address",
+                  example: "john.doe@example.com",
+                },
+                {type: "null"},
+              ],
+            },
+            phoneNumber: {
               type: "string",
-              format: "email",
-              description: "User email address",
-              example: "john.doe@example.com",
+              description: "User phone number",
             },
             createdAt: {
               type: "string",

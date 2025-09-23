@@ -101,6 +101,12 @@ export const getAuth = () => {
 
 export const getFirestore = () => {
   if (admin.apps.length === 0) initializeFirebaseAdmin();
-  const databaseId = process.env.FIRESTORE_DB_ID || "default";
-  return _getFirestore(admin.app(), databaseId);
+  const databaseId = process.env.FIRESTORE_DB_ID;
+  // If FIRESTORE_DB_ID is not set, use the default Firestore database by omitting the databaseId param
+  // For explicit configuration, the default database ID is "(default)" in Firebase Admin SDK.
+  if (!databaseId) {
+    return _getFirestore(admin.app());
+  }
+  const effectiveDbId = databaseId === "default" ? "(default)" : databaseId;
+  return _getFirestore(admin.app(), effectiveDbId);
 };
