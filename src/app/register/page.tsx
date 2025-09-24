@@ -1,27 +1,23 @@
 "use client";
 
-import { useState } from "react";
-import {
-  Container,
-  Box,
-  Heading,
-  Field,
-  Input,
-  Button,
-  Alert,
-} from "@chakra-ui/react";
+import * as React from "react";
 import { useRouter } from "next/navigation";
-import { createUserWithEmailAndPassword } from "firebase/auth";
-import { auth } from "@/lib/firebase";
-import { authSignup, authMe } from "@/lib/api";
+import AuthLayout from "@/components/auth/AuthLayout";
+import TextField from "@/components/ui/TextField";
+import PasswordField from "@/components/ui/PasswordField";
+import Button from "@/components/ui/Button";
+import Alert from "@/components/ui/Alert";
+import styles from "./page.module.scss";
+import { signUp } from "@/lib/authClient";
+import { getUserById } from "@/lib/users";
 
 export default function RegisterPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [email, setEmail] = React.useState("");
+  const [password, setPassword] = React.useState("");
+  const [confirm, setConfirm] = React.useState("");
+  const [submitting, setSubmitting] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -32,78 +28,57 @@ export default function RegisterPage() {
     }
     setSubmitting(true);
     try {
-      // 1) Create Firebase account
-      const cred = await createUserWithEmailAndPassword(auth, email, password);
-
-      // 2) Backend signup with ID token
-      const idToken = await cred.user.getIdToken();
-      await authSignup(idToken);
-
-      // 3) Get user profile from backend
-      const me = await authMe();
-
-      // 4) Route by default role presence
-      if (!me || !me.roleDefault) router.replace("/select-role");
-      else router.replace("/events");
-    } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : "Registration failed";
-      setError(message);
+      const auth = await signUp(email, password);
+      const user = await getUserById(auth.uid);
+      router.replace(user ? "/" : "/select-role");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Registration failed");
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <Container maxW="md" py={16}>
-      <Box mb={8}>
-        <Heading size="lg">Create account</Heading>
-      </Box>
+    <AuthLayout title="Create account" subtitle="Sign up to get started.">
+      {error ? <Alert>{error}</Alert> : null}
 
-      {error && (
-        <Alert.Root status="error" mb={4}>
-          <Alert.Indicator />
-          <Alert.Description>{error}</Alert.Description>
-        </Alert.Root>
-      )}
+      <form className={styles.form} onSubmit={onSubmit}>
+        <TextField
+          label="Email"
+          type="email"
+          placeholder="you@example.com"
+          value={email}
+          onChange={(e) => setEmail(e.currentTarget.value)}
+          required
+        />
 
-      <Box as="form" onSubmit={onSubmit}>
-        <Field.Root mb={4}>
-          <Field.Label>Email</Field.Label>
-          <Input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.currentTarget.value)}
-            placeholder="you@example.com"
-            required
-          />
-        </Field.Root>
+        <PasswordField
+          label="Password"
+          placeholder="At least 6 characters"
+          value={password}
+          onChange={(e) => setPassword(e.currentTarget.value)}
+          required
+        />
 
-        <Field.Root mb={4}>
-          <Field.Label>Password</Field.Label>
-          <Input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.currentTarget.value)}
-            placeholder="••••••••"
-            required
-          />
-        </Field.Root>
+        <PasswordField
+          label="Confirm password"
+          placeholder="Repeat your password"
+          value={confirm}
+          onChange={(e) => setConfirm(e.currentTarget.value)}
+          required
+        />
 
-        <Field.Root mb={6}>
-          <Field.Label>Confirm password</Field.Label>
-          <Input
-            type="password"
-            value={confirm}
-            onChange={(e) => setConfirm(e.currentTarget.value)}
-            placeholder="••••••••"
-            required
-          />
-        </Field.Root>
-
-        <Button colorScheme="blue" type="submit" loading={submitting}>
+        <Button type="submit" fullWidth loading={submitting}>
           Create account
         </Button>
-      </Box>
-    </Container>
+
+        <p className={`${styles.center} ${styles.muted}`}>
+          Already have an account?{" "}
+          <Button type="button" variant="link" onClick={() => router.push("/login")}>
+            Sign in
+          </Button>
+        </p>
+      </form>
+    </AuthLayout>
   );
 }

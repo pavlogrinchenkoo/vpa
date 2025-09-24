@@ -8,6 +8,7 @@ export interface IUser {
   name: string;
   email: string | null;
   phoneNumber: string | null;
+  role: "host" | "judge" | "participant";
   createdAt?: admin.firestore.Timestamp;
   updatedAt?: admin.firestore.Timestamp;
 }

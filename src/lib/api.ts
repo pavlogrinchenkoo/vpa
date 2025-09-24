@@ -1,7 +1,8 @@
 "use client";
 
-// Simple client-side API helper for auth endpoints exposed under Cloud Functions `/api`.
-// Manages access/refresh tokens with rotation on 401.
+// Simple client-side API helper for Cloud Functions `/api`.
+// Uses Firebase client ID token for Authorization and retries once on 401.
+import { auth } from "@/lib/firebase";
 
 export type UserPayload = {
   uid: string;
@@ -16,7 +17,7 @@ export type ApiUserDoc = {
   name: string | null;
   photoURL?: string | null;
   status: "active" | "suspended";
-  roleDefault: "host" | "judge";
+  roleDefault: "host" | "judge" | "participant";
   prefs: { locale?: string; theme?: string };
   createdAt: number;
   updatedAt: number;
@@ -67,63 +68,23 @@ function getFunctionsBase() {
   return base ? `${base}/api` : "/api";
 }
 
-async function refreshIfNeeded(): Promise<boolean> {
-  const { refreshToken } = getTokens();
-  if (!refreshToken) return false;
-  const resp = await fetch(`${getFunctionsBase()}/auth/refresh`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refreshToken }),
-  });
-  if (!resp.ok) {
-    clearTokens();
-    return false;
-  }
-  const data = (await resp.json()) as { accessToken: string; refreshToken: string };
-  saveTokens(data.accessToken, data.refreshToken);
-  return true;
-}
-
 async function fetchWithAuth(path: string, init?: RequestInit): Promise<Response> {
-  const { accessToken } = getTokens();
   const headers = new Headers(init?.headers || {});
-  if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+  const idToken = await auth.currentUser?.getIdToken();
+  if (idToken) headers.set("Authorization", `Bearer ${idToken}`);
   headers.set("Content-Type", headers.get("Content-Type") || "application/json");
   const resp = await fetch(`${getFunctionsBase()}${path}`, { ...(init || {}), headers });
   if (resp.status !== 401) return resp;
-  // try refresh once
-  const refreshed = await refreshIfNeeded();
+  // Force refresh and retry once
+  const refreshed = await auth.currentUser?.getIdToken(true).catch(() => null);
   if (!refreshed) return resp;
-  const { accessToken: newAccess } = getTokens();
   const retryHeaders = new Headers(init?.headers || {});
-  if (newAccess) retryHeaders.set("Authorization", `Bearer ${newAccess}`);
+  if (refreshed) retryHeaders.set("Authorization", `Bearer ${refreshed}`);
   retryHeaders.set("Content-Type", retryHeaders.get("Content-Type") || "application/json");
   return fetch(`${getFunctionsBase()}${path}`, { ...(init || {}), headers: retryHeaders });
 }
 
-export async function authSignup(firebaseIdToken: string) {
-  const resp = await fetch(`${getFunctionsBase()}/auth/signup`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ firebaseIdToken }),
-  });
-  if (!resp.ok) throw new Error((await resp.text()) || "Signup failed");
-  const data = (await resp.json()) as { user: ApiUserDoc; accessToken: string; refreshToken: string };
-  saveTokens(data.accessToken, data.refreshToken);
-  return data.user;
-}
-
-export async function authSignin(firebaseIdToken: string) {
-  const resp = await fetch(`${getFunctionsBase()}/auth/signin`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ firebaseIdToken }),
-  });
-  if (!resp.ok) throw new Error((await resp.text()) || "Signin failed");
-  const data = (await resp.json()) as { user: ApiUserDoc; accessToken: string; refreshToken: string };
-  saveTokens(data.accessToken, data.refreshToken);
-  return data.user;
-}
+// Old token exchange endpoints removed; using Firebase client ID token directly.
 
 export async function authLogout() {
   const { refreshToken } = getTokens();
@@ -143,6 +104,31 @@ export async function authMe() {
     if (resp.status === 401) return null;
     throw new Error((await resp.text()) || "Me failed");
   }
-  const data = (await resp.json()) as { user: UserPayload | null };
-  return data.user;
+  // Backend returns the user object directly
+  const data = (await resp.json()) as UserPayload;
+  return data;
+}
+
+// Users API
+export async function getUserById(uid: string) {
+  const resp = await fetchWithAuth(`/users/${encodeURIComponent(uid)}`, { method: "GET" });
+  if (resp.status === 404) return null;
+  if (!resp.ok) throw new Error((await resp.text()) || "Get user failed");
+  const user = (await resp.json()) as ApiUserDoc;
+  return user;
+}
+
+export async function createUser(input: {
+  uid: string;
+  name: string;
+  email: string;
+  role: "host" | "judge" | "participant";
+}) {
+  const resp = await fetchWithAuth(`/users`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  if (!resp.ok) throw new Error((await resp.text()) || "Create user failed");
+  const user = (await resp.json()) as ApiUserDoc;
+  return user;
 }

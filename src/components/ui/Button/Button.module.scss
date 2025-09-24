@@ -1,0 +1,36 @@
+.button {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: var(--primary);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform .02s, background .15s, box-shadow .15s, opacity .15s;
+  box-shadow: 0 6px 20px color-mix(in oklab, var(--primary) 35%, transparent);
+  display: inline-grid; place-items: center;
+
+  &:hover { background: var(--primary-600); }
+  &:active { transform: translateY(1px); }
+  &:disabled { opacity: .7; cursor: not-allowed; }
+}
+.full { width: 100%; }
+
+.ghost {
+  background: transparent;
+  color: var(--primary);
+  border-color: var(--primary);
+  box-shadow: none;
+
+  &:hover { background: color-mix(in oklab, var(--card) 85%, #e5e7eb); }
+}
+
+.link {
+  background: transparent;
+  color: var(--primary);
+  border: 0;
+  height: auto;
+  padding: 0;
+  box-shadow: none;
+}

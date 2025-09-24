@@ -1,0 +1,44 @@
+.form { display: grid; gap: 18px; }
+.grid { display: grid; gap: 14px; grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 920px) { .grid { grid-template-columns: 1fr; } }
+
+.label { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;      /* top-left alignment */
+  justify-content: flex-start;
+  gap: 4px;
+
+  text-align: left;
+  padding: 16px 14px;
+  border-radius: 12px;
+  border: 2px solid var(--border);
+  background: var(--card);
+  transition: border .15s, background .15s, box-shadow .15s, transform .05s;
+  cursor: pointer;
+
+  &:hover { border-color: color-mix(in oklab, var(--border) 40%, var(--primary)); }
+}
+
+.title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);           /* NOT black hardcoded */
+  line-height: 1.25;
+}
+
+.desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.selected {
+  border-color: var(--primary);
+  background: color-mix(in oklab, var(--card) 85%, #dbeafe);
+  box-shadow: 0 8px 24px color-mix(in oklab, var(--primary) 30%, transparent);
+}

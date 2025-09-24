@@ -4,14 +4,14 @@ import {UserModel} from "../models/users.js";
 import type {IUser} from "../models/users.js";
 import {AppError} from "../utils/errors.js";
 import {withErrorHandling, createValidationOptions, createSimpleOptions} from "../utils/controller-wrapper.js";
-import admin from "firebase-admin";
 import {getAuth} from "../config/firebase.js";
 
 // Validation schemas
 const createUserSchema = z.object({
   uid: z.string().min(1),
-  name: z.string().min(1).max(100),
+  name: z.string().min(1).max(100).optional().transform((v) => (v === undefined ? null : v)),
   email: z.string().email(),
+  role: z.enum(["host", "judge", "participant"]),
 });
 
 const updateUserSchema = z.object({
@@ -176,13 +176,14 @@ export class UserController {
         throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
       }
 
-      const {uid, name, email} = req.body as {uid: string; name: string; email: string};
+      const {uid, name, email, role} = req.body as { uid: string; name: string; email: string; role: IUser["role"] };
 
       // Create user document in Firestore using provided uid
       const userData: Omit<IUser, "id" | "createdAt" | "updatedAt"> = {
         name,
         email,
         phoneNumber: null,
+        role,
       };
 
       const newUser = await this.userModel.createUser(uid, userData);
@@ -215,7 +216,9 @@ export class UserController {
         throw new AppError("Permission denied to modify this user", 403, "MODIFY_PERMISSION_DENIED");
       }
 
-      const userData = req.body;
+      // Prevent role updates via API even if provided
+      const {role: _ignoredRole, ...allowedFields} = req.body as Partial<IUser>;
+      const userData = allowedFields;
 
       const updatedUser = await this.userModel.updateUser(id, userData);
 
@@ -286,59 +289,6 @@ export class UserController {
     )
   );
 
-  /**
-   * POST /users/register
-   * Public endpoint for user registration
-   */
-  registerUser = withErrorHandling(
-    async (req: Request, res: Response): Promise<void> => {
-      const {name, email, password, phoneNumber} = req.body;
-
-      if (!email || !password) {
-        throw new AppError("Email and password are required", 400, "VALIDATION_ERROR");
-      }
-
-      // Create user in Firebase Auth
-      let userRecord: admin.auth.UserRecord;
-      try {
-        const auth = getAuth();
-        userRecord = await auth.createUser({
-          email,
-          password,
-          displayName: name,
-          phoneNumber,
-        });
-      } catch (error) {
-        throw new AppError(`Failed to create Firebase Auth user: ${error}`, 500, "FIREBASE_AUTH_ERROR");
-      }
-
-      // Create user in Firestore
-      const userData: Omit<IUser, "id" | "createdAt" | "updatedAt"> = {
-        name,
-        email,
-        phoneNumber,
-      };
-
-      const newUser = await this.userModel.createUser(userRecord.uid, userData);
-
-      // Generate tokens for auto-login
-      const auth = getAuth();
-      const idToken = await auth.createCustomToken(userRecord.uid);
-
-      res.status(201).json({
-        user: newUser,
-        token: idToken,
-      });
-    },
-    createValidationOptions(
-      createUserSchema.extend({
-        password: z.string().min(6), // Make password required for registration
-      }),
-      "UserController.registerUser",
-      "Failed to register user",
-      "REGISTER_USER_ERROR"
-    )
-  );
 }
 
 export const userController = new UserController();

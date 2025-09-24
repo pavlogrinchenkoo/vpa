@@ -1,0 +1,9 @@
+.alert {
+  border: 1px solid color-mix(in oklab, var(--danger) 45%, var(--border));
+  background: color-mix(in oklab, var(--danger) 8%, var(--card));
+  color: color-mix(in oklab, var(--danger) 80%, #000);
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  margin-bottom: 12px;
+}

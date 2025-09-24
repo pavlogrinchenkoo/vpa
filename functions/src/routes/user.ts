@@ -69,7 +69,7 @@ router.get("/:id", authenticateBearer, userController.getUserById);
  *         application/json:
  *           schema:
  *             type: object
- *             required: [email, name, uid]
+ *             required: [email, name, uid, role]
  *             properties:
  *               email:
  *                 type: string
@@ -84,6 +84,11 @@ router.get("/:id", authenticateBearer, userController.getUserById);
  *                 type: string
  *                 description: Firebase UID
  *                 example: "abc123uid"
+ *               role:
+ *                 type: string
+ *                 description: User role (cannot be changed later)
+ *                 enum: [host, judge, participant]
+ *                 example: "participant"
  *     responses:
  *       201:
  *         description: User created successfully

@@ -6,7 +6,7 @@ import admin from "firebase-admin";
 import {initializeFirebaseAdmin, getFirestore} from "./config/firebase.js";
 import {generalRateLimit} from "./middleware/auth.js";
 import authRoutes from "./routes/auth.js";
-import userRoutes from "./routes/user.js"; 
+import userRoutes from "./routes/user.js";
 import {specs, swaggerUi} from "./config/swagger.js";
 import {AppError, sendErrorResponse, logError} from "./utils/errors.js";
 
@@ -66,7 +66,7 @@ const corsOptions = {
   origin:
     process.env.NODE_ENV === "production"
       ? process.env.ALLOWED_ORIGINS?.split(",") || ["https://yourdomain.com"]
-      : ["http://localhost:3000", "http://localhost:3001", "http://127.0.0.1:3000"],
+      : ["http://localhost:3000", "http://localhost:3001", "http://127.0.0.1:3000", "http://localhost:3002"],
   credentials: false, // No cookies used with bearer tokens
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
@@ -121,7 +121,7 @@ app.use(
 
 // Routes
 app.use("/auth", authRoutes);
-app.use("/users", userRoutes); 
+app.use("/users", userRoutes);
 
 /**
  * @swagger

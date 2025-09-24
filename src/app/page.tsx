@@ -38,21 +38,6 @@ export default function HomePage() {
   }, [user, loading, router]);
 
   return (
-    <Container maxW="lg" py={16}>
-      <Box textAlign="center" mb={8}>
-        <Heading size="lg">Welcome</Heading>
-      </Box>
-      {error && (
-        <Alert.Root status="error" mb={4}>
-          <Alert.Indicator />
-          <Alert.Description>{error}</Alert.Description>
-        </Alert.Root>
-      )}
-      <Box textAlign="center">
-        <Button colorScheme="blue" onClick={() => router.push("/login")}> 
-          Go to Login
-        </Button>
-      </Box>
-    </Container>
+    <div>sdsd</div>
   );
 }

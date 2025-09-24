@@ -1,101 +1,78 @@
 "use client";
 
-import { useState } from "react";
-import {
-  Container,
-  Box,
-  Heading,
-  Field,
-  Input,
-  Button,
-  Alert,
-} from "@chakra-ui/react";
+import * as React from "react";
 import { useRouter } from "next/navigation";
-import { emailLogin } from "@/lib/auth";
-import { auth } from "@/lib/firebase";
-import { authSignin, authSignup, authMe } from "@/lib/api";
+import AuthLayout from "@/components/auth/AuthLayout";
+import TextField from "@/components/ui/TextField";
+import PasswordField from "@/components/ui/PasswordField";
+import Button from "@/components/ui/Button";
+import Alert from "@/components/ui/Alert";
+import styles from "./page.module.scss";
+import { signIn } from "@/lib/authClient";
+import { getUserById } from "@/lib/users";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [email, setEmail] = React.useState("");
+  const [password, setPassword] = React.useState("");
+  const [submitting, setSubmitting] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setSubmitting(true);
     try {
-      // 1) Firebase email/password
-      await emailLogin(email, password);
-
-      // 2) Get Firebase ID token and sign in to backend (store tokens)
-      const idToken = await auth.currentUser?.getIdToken();
-      if (!idToken) throw new Error("Failed to obtain ID token");
-      await authSignin(idToken);
-
-      // 3) Check user document via /auth/me
-      let me = await authMe();
-
-      // 4) If backend has no user (null), create it with /auth/signup and fetch again
-      if (!me) {
-        await authSignup(idToken);
-        me = await authMe();
-      }
-
-      // 5) If no default role yet -> go to role selection, else to events
-      if (!me || !me.roleDefault) router.replace("/select-role");
-      else router.replace("/events");
+      const auth = await signIn(email, password);
+      console.log(auth.uid)
+      const user = await getUserById(auth.uid);
+      router.replace(user ? "/" : "/select-role");
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Login failed";
-      setError(message);
+      setError(err instanceof Error ? err.message : "Login failed");
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <Container maxW="md" py={16}>
-      <Box mb={8}>
-        <Heading size="lg">Sign In</Heading>
-      </Box>
+    <AuthLayout title="Sign in" subtitle="Welcome back! Enter your credentials.">
+      {error ? <Alert>{error}</Alert> : null}
 
-      {error && (
-        <Alert.Root status="error" mb={4}>
-          <Alert.Indicator />
-          <Alert.Description>{error}</Alert.Description>
-        </Alert.Root>
-      )}
+      <form className={styles.form} onSubmit={onSubmit}>
+        <TextField
+          label="Email"
+          type="email"
+          placeholder="you@example.com"
+          value={email}
+          onChange={(e) => setEmail(e.currentTarget.value)}
+          required
+        />
 
-      <Box as="form" onSubmit={onSubmit}>
-        <Field.Root mb={4}>
-          <Field.Label>Email</Field.Label>
-          <Input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.currentTarget.value)}
-            placeholder="you@example.com"
-            required
-          />
-        </Field.Root>
-        <Field.Root mb={6}>
-          <Field.Label>Password</Field.Label>
-          <Input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.currentTarget.value)}
-            placeholder="••••••••"
-            required
-          />
-        </Field.Root>
-        <Button colorScheme="blue" type="submit" loading={submitting}>
+        <PasswordField
+          label="Password"
+          placeholder="••••••••"
+          value={password}
+          onChange={(e) => setPassword(e.currentTarget.value)}
+          required
+        />
+
+        <div className={styles.rowEnd}>
+          <Button type="button" variant="link" onClick={() => router.push("/reset-password")}>
+            Forgot password?
+          </Button>
+        </div>
+
+        <Button type="submit" fullWidth loading={submitting}>
           Sign In
         </Button>
-        <Box mt={4}>
-          <Button variant="solid" onClick={() => router.push("/register")}>Create an account</Button>
-        </Box>
-      </Box>
-    </Container>
+
+        <p className={`${styles.center} ${styles.muted}`}>
+          Don’t have an account?{" "}
+          <Button type="button" variant="link" onClick={() => router.push("/register")}>
+            Create one
+          </Button>
+        </p>
+      </form>
+    </AuthLayout>
   );
 }

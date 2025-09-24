@@ -166,8 +166,15 @@ const options: swaggerJsdoc.Options = {
               ],
             },
             phoneNumber: {
+              oneOf: [
+                {type: "string", description: "User phone number"},
+                {type: "null"}
+              ],
+            },
+            role: {
               type: "string",
-              description: "User phone number",
+              enum: ["host", "judge", "participant"],
+              description: "User role (set at creation and not editable via update endpoint)",
             },
             createdAt: {
               type: "string",
@@ -183,7 +190,7 @@ const options: swaggerJsdoc.Options = {
         },
         CreateUserRequest: {
           type: "object",
-          required: ["name", "uid"],
+          required: ["name", "uid", "email", "role"],
           properties: {
             name: {
               type: "string",
@@ -198,14 +205,10 @@ const options: swaggerJsdoc.Options = {
             email: {
               type: "string",
               format: "email",
-              description: "User email address (optional)",
+              description: "User email address",
               example: "john.doe@example.com",
             },
-            phoneNumber: {
-              type: "string",
-              description: "User phone number in E.164 (optional)",
-              example: "+1234567890",
-            },
+            role: {type: "string", enum: ["host", "judge", "participant"], description: "User role"},
           },
         },
         UpdateUserRequest: {
@@ -222,6 +225,7 @@ const options: swaggerJsdoc.Options = {
               description: "User email address",
               example: "john.doe@example.com",
             },
+            // role is intentionally omitted from update to prevent changes via API
           },
         },
         // Generic Response Schemas
