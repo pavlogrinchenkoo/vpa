@@ -9,7 +9,9 @@ export interface TextFieldProps extends React.InputHTMLAttributes<HTMLInputEleme
 }
 
 export default function TextField({ label, id, error, className, ...rest }: TextFieldProps) {
-  const inputId = id || React.useId();
+  // Always call useId unconditionally, then choose final id
+  const generatedId = React.useId();
+  const inputId = id ?? generatedId;
   return (
     <div className={styles.row}>
       <label className={styles.label} htmlFor={inputId}>{label}</label>

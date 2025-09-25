@@ -1,0 +1,232 @@
+/* Page layout */
+.page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 28px 20px 40px;
+}
+
+.header {
+  margin-bottom: 18px;
+}
+.title {
+  margin: 0 0 6px;
+  font-size: 26px;
+  color: var(--text);
+}
+.subtitle {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* Sections */
+.section {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.06);
+  margin-top: 18px;
+  overflow: hidden;
+}
+.sectionDisabled {
+  position: relative;
+  opacity: 0.8;
+}
+.sectionHeader {
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklab, var(--card) 85%, #e5e7eb);
+}
+.sectionTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.sectionNote {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sectionBody {
+  position: relative;
+  padding: 28px;
+}
+
+/* Disabled overlay */
+.disabledOverlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in oklab, var(--card) 60%, rgba(0,0,0,.2));
+  color: var(--muted);
+  font-weight: 600;
+  border-radius: 18px;
+  z-index: 1;
+}
+
+/* Forms */
+.form { display: grid; gap: 16px; }
+.formInline .grid { align-items: end; }
+
+.grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: 1fr 1fr;
+}
+@media (max-width: 880px) {
+  .grid { grid-template-columns: 1fr; }
+}
+
+.field { display: grid; gap: 6px; }
+.label { font-size: 13px; color: var(--muted); }
+
+.input, .datetime {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  outline: none;
+  transition: border .15s, box-shadow .15s, background .15s;
+}
+.input::placeholder { color: color-mix(in oklab, var(--muted) 85%, #cbd5e1); }
+.input:focus, .datetime:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px var(--ring);
+  background: color-mix(in oklab, var(--card) 88%, #dbeafe);
+}
+
+.checkboxRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  user-select: none;
+  font-size: 14px;
+  color: var(--text);
+}
+
+/* Feedback */
+.error, .success {
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.error {
+  border: 1px solid color-mix(in oklab, var(--danger) 45%, var(--border));
+  background: color-mix(in oklab, var(--danger) 8%, var(--card));
+  color: color-mix(in oklab, var(--danger) 80%, #000);
+}
+.success {
+  border: 1px solid color-mix(in oklab, var(--primary) 45%, var(--border));
+  background: color-mix(in oklab, var(--primary) 10%, var(--card));
+  color: color-mix(in oklab, var(--primary) 80%, #000);
+}
+
+/* Buttons */
+.actions { display: flex; gap: 10px; }
+.btn {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .15s, color .15s, border .15s, transform .02s;
+}
+.btn:hover { background: color-mix(in oklab, var(--card) 85%, #e5e7eb); }
+.btn:active { transform: translateY(1px); }
+.btnPrimary {
+  background: var(--primary);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 6px 20px color-mix(in oklab, var(--primary) 35%, transparent);
+}
+.btnPrimary:hover { background: color-mix(in oklab, var(--primary) 90%, var(--primary-600)); }
+
+/* List (table-like) */
+.listHeaderRow,
+.listRow {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 2fr 1.4fr;
+  gap: 12px;
+  align-items: center;
+}
+.listHeaderRow {
+  padding: 10px 6px;
+  color: var(--muted);
+  font-size: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.listBody { display: grid; gap: 0; padding-bottom: 18px }
+.listRow {
+  padding: 12px 6px;
+  border-bottom: 1px solid var(--border);
+}
+.listColName { font-weight: 600; color: var(--text); }
+.listColSmall { color: var(--text); }
+.listColJudge { color: var(--muted); }
+.listColActions { display: flex; gap: 8px; justify-content: flex-end; }
+
+@media (max-width: 920px) {
+  .listHeaderRow { display: none; }
+  .listRow {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .listColActions { justify-content: flex-start; }
+}
+
+/* Bits */
+.colorDot {
+  display: inline-block;
+  width: 12px; height: 12px;
+  border-radius: 99px;
+  border: 1px solid var(--border);
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+.statusBadge {
+  display: inline-block;
+  padding: 2px 8px;
+  font-size: 12px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--primary) 12%, var(--card));
+  color: var(--text);
+  border: 1px solid color-mix(in oklab, var(--primary) 30%, var(--border));
+}
+
+.placeholderText {
+  padding: 12px 6px;
+  color: var(--muted);
+}
+
+/* Skeletons */
+.skeletonRow {
+  height: 44px;
+  border-bottom: 1px solid var(--border);
+  background:
+          linear-gradient(90deg,
+                  transparent, color-mix(in oklab, var(--card) 70%, #e5e7eb), transparent);
+  background-size: 200% 100%;
+  animation: sk 1.2s infinite;
+}
+@keyframes sk {
+  0% { background-position: 180% 0; }
+  100% { background-position: -20% 0; }
+}
+
+/* Loading page */
+.loadingWrap {
+  min-height: 40vh;
+  display: grid; place-items: center;
+}
+.loadingText {
+  color: var(--muted);
+  font-size: 14px;
+}

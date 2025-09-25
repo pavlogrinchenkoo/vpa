@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Container, Box, Heading, Button, Alert } from "@chakra-ui/react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import styles from "./page.module.scss";
 
 export default function HomePage() {
   const router = useRouter();
@@ -38,6 +38,12 @@ export default function HomePage() {
   }, [user, loading, router]);
 
   return (
-    <div>sdsd</div>
+    <div className={styles.page}>
+      <header className={styles.header}>
+        <h1 className={styles.title}>Home</h1>
+        <p className={styles.subtitle}>Welcome. Please sign in to continue.</p>
+      </header>
+      {error && <div className={styles.error}>{error}</div>}
+    </div>
   );
 }

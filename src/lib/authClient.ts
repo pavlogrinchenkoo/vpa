@@ -28,7 +28,7 @@ export function isAccessExpired(): boolean {
 
 function persistTokens(res: AuthResponse) {
   setCookie(ACCESS_COOKIE, res.accessToken, res.expiresIn);
-  // refresh TTL — если бэкенд не отдает, оставим 30 дней
+  // refresh TTL — if backend doesn't provide it, default to 30 days
   setCookie(REFRESH_COOKIE, res.refreshToken, 30 * 24 * 3600);
   setCookie(EXPIRES_AT_COOKIE, String(Math.floor(Date.now() / 1000) + res.expiresIn), res.expiresIn);
 }

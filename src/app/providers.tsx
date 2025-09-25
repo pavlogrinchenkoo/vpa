@@ -1,10 +1,11 @@
 "use client";
 
 import { ReactNode } from "react";
-import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
+import { ToastProvider } from "@/components/toast/ToastProvider";
 
+// Application providers wrapper
+// Note: Chakra UI removed; keep as a passthrough for future providers (e.g., theme, query client)
 export default function Providers({ children }: { children: ReactNode }) {
-  return (
-    <ChakraProvider value={defaultSystem}>{children}</ChakraProvider>
-  );
+  // Wrap with ToastProvider to enable global toasts
+  return <ToastProvider>{children}</ToastProvider>;
 }

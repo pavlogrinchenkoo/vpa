@@ -2,10 +2,12 @@
 
 import { ReactNode, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Container, Box, Heading } from "@chakra-ui/react";
-import { useAuth } from "../lib/auth";
+import { useAuth } from "@/lib/auth";
+import styles from "./Protected.module.scss";
 
-type Role = "host" | "judge" | "participant";
+// Minimal role type used in auth claims
+// Note: Expand when adding more roles
+export type Role = "host" | "judge" | "participant";
 
 export default function Protected({
   requiredRole,
@@ -26,13 +28,17 @@ export default function Protected({
     let mounted = true;
 
     const check = async () => {
+      // Wait until auth state is known
       if (loading) return;
+
+      // Redirect unauthenticated users
       if (!user) {
         router.replace(redirectTo);
         return;
       }
 
       try {
+        // Read custom claims for role and event scope
         const token = await user.getIdTokenResult();
         const claims = token.claims || {};
         const role = claims.role as Role | undefined;
@@ -59,11 +65,9 @@ export default function Protected({
 
   if (!authorized) {
     return (
-      <Container maxW="lg" py={16}>
-        <Box>
-          <Heading size="md">Checking access…</Heading>
-        </Box>
-      </Container>
+      <div className={styles.center}>
+        <p className={styles.muted}>Checking access…</p>
+      </div>
     );
   }
 

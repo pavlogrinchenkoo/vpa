@@ -1,21 +1,31 @@
 "use client";
 
-import { useState } from "react";
-import {
-  Container,
-  Box,
-  Heading,
-  Field,
-  Input,
-  Button,
-  Alert,
-} from "@chakra-ui/react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { listEvents, type EventSummary } from "@/api/events.request";
+import { useToast } from "@/components/toast/ToastProvider";
+import EventsView from "./EventsView";
 
 export default function EventsLandingPage() {
   const router = useRouter();
+  const toast = useToast();
   const [eventId, setEventId] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [items, setItems] = useState<EventSummary[]>([]);
+
+  useEffect(() => {
+    // Load events list on mount
+    setLoading(true);
+    listEvents()
+      .then((list) => setItems(list))
+      .catch((e) => {
+        const msg = (e as Error).message || "Failed to load events";
+        setError(msg);
+        toast.error(msg);
+      })
+      .finally(() => setLoading(false));
+  }, [toast]);
 
   const openEvent = () => {
     if (!eventId.trim()) {
@@ -27,34 +37,14 @@ export default function EventsLandingPage() {
   };
 
   return (
-    <Container maxW="lg" py={16}>
-      <Box mb={8}>
-        <Heading size="lg">Events</Heading>
-      </Box>
-
-      <Box mb={6} color="gray.600">
-        Placeholder: host landing and event list will appear here.
-      </Box>
-
-      {error && (
-        <Alert.Root status="warning" mb={4}>
-          <Alert.Indicator />
-          <Alert.Description>{error}</Alert.Description>
-        </Alert.Root>
-      )}
-
-      <Field.Root mb={4}>
-        <Field.Label>Open by Event ID</Field.Label>
-        <Input
-          value={eventId}
-          onChange={(e) => setEventId(e.currentTarget.value)}
-          placeholder="e.g., 2025-finals"
-        />
-      </Field.Root>
-
-      <Button colorScheme="blue" onClick={openEvent}>
-        Open
-      </Button>
-    </Container>
+    <EventsView
+      eventId={eventId}
+      error={error}
+      loading={loading}
+      items={items}
+      onEventIdChange={setEventId}
+      onOpenById={openEvent}
+      onOpenItem={(id) => router.push(`/event/${encodeURIComponent(id)}/join`)}
+    />
   );
 }

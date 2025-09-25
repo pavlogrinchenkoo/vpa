@@ -228,6 +228,238 @@ const options: swaggerJsdoc.Options = {
             // role is intentionally omitted from update to prevent changes via API
           },
         },
+        // Event/Category/Performance Schemas (Stage 3)
+        Event: {
+          type: "object",
+          properties: {
+            id: {type: "string"},
+            title: {type: "string"},
+            date: {type: "string", format: "date-time"},
+            public: {type: "boolean"},
+            hostId: {type: "string"},
+            released: {type: "boolean"},
+            createdAt: {type: "string", format: "date-time"},
+            updatedAt: {type: "string", format: "date-time"},
+          },
+        },
+        CreateEventRequest: {
+          type: "object",
+          required: ["title", "date", "public"],
+          properties: {
+            title: {type: "string", example: "City Dance Cup"},
+            date: {oneOf: [{type: "string", format: "date-time"}, {type: "number"}]},
+            public: {type: "boolean"},
+          },
+        },
+        Category: {
+          type: "object",
+          properties: {
+            id: {type: "string"},
+            name: {type: "string"},
+            color: {type: "string", description: "Color hex or name", example: "#ff6600"},
+            weight: {type: "number", description: "Normalized weight 0..1"},
+            judgeId: {oneOf: [{type: "string"}, {type: "null"}]},
+            createdAt: {type: "string", format: "date-time"},
+            updatedAt: {type: "string", format: "date-time"},
+          },
+        },
+        UpsertCategoryRequest: {
+          type: "object",
+          required: ["name", "color", "weight"],
+          properties: {
+            categoryId: {type: "string", description: "Provide to update; omit to create"},
+            name: {type: "string"},
+            color: {type: "string"},
+            weight: {type: "number", description: "0..1 or 0..100 (percent), normalized to 0..1"},
+            judgeEmail: {
+              oneOf: [{type: "string", format: "email"}, {type: "null"}],
+              description: "Optional judge email; will be resolved to judgeId server-side",
+            },
+          },
+        },
+        DeleteCategoryRequest: {
+          type: "object",
+          required: ["categoryId"],
+          properties: {
+            categoryId: {type: "string"},
+          },
+        },
+        Performance: {
+          type: "object",
+          properties: {
+            id: {type: "string"},
+            name: {type: "string"},
+            status: {type: "string", enum: ["Pending", "In Progress", "Evaluated"]},
+            groupPasswordHash: {type: "string", description: "Hashed group password"},
+            videoUrl: {oneOf: [{type: "string", format: "url"}, {type: "null"}]},
+            videoStartTs: {oneOf: [{type: "integer"}, {type: "null"}]},
+            startedAt: {oneOf: [{type: "string", format: "date-time"}, {type: "null"}]},
+            evaluatedAt: {oneOf: [{type: "string", format: "date-time"}, {type: "null"}]},
+            released: {type: "boolean"},
+            createdAt: {type: "string", format: "date-time"},
+            updatedAt: {type: "string", format: "date-time"},
+          },
+        },
+        // Listing/Details Schemas
+        EventListItem: {
+          type: "object",
+          properties: {
+            id: {type: "string"},
+            title: {type: "string"},
+            date: {type: "string", format: "date-time"},
+            public: {type: "boolean"},
+            released: {type: "boolean"},
+          },
+        },
+        EventListResponse: {
+          type: "array",
+          items: {$ref: "#/components/schemas/EventListItem"},
+        },
+        JudgeInfo: {
+          type: "object",
+          properties: {
+            uid: {type: "string"},
+            email: {oneOf: [{type: "string", format: "email"}, {type: "null"}]},
+            displayName: {oneOf: [{type: "string"}, {type: "null"}]},
+          },
+        },
+        CategoryWithJudge: {
+          allOf: [
+            {$ref: "#/components/schemas/Category"},
+            {
+              type: "object",
+              properties: {
+                judge: {oneOf: [{$ref: "#/components/schemas/JudgeInfo"}, {type: "null"}]},
+              },
+            },
+          ],
+        },
+        EventDetails: {
+          type: "object",
+          properties: {
+            event: {$ref: "#/components/schemas/Event"},
+            categories: {
+              type: "array",
+              items: {$ref: "#/components/schemas/CategoryWithJudge"},
+            },
+            performances: {
+              type: "array",
+              items: {$ref: "#/components/schemas/Performance"},
+            },
+          },
+        },
+        CategoriesListResponse: {
+          type: "array",
+          items: {$ref: "#/components/schemas/Category"},
+        },
+        PerformancesListResponse: {
+          type: "array",
+          items: {$ref: "#/components/schemas/Performance"},
+        },
+        // Verify Password
+        VerifyPasswordRequest: {
+          type: "object",
+          required: ["groupPasswordPlain"],
+          properties: {
+            groupPasswordPlain: {type: "string"},
+          },
+        },
+        VerifyPasswordResponse: {
+          type: "object",
+          properties: {
+            access: {type: "string"},
+            tokenType: {type: "string", enum: ["group"]},
+            expiresIn: {type: "integer"},
+          },
+        },
+        // Scores
+        ScoreItem: {
+          type: "object",
+          properties: {
+            categoryId: {type: "string"},
+            score: {type: "number", minimum: 0, maximum: 100},
+            comment: {type: "string"},
+          },
+          required: ["categoryId", "score"],
+        },
+        ScoreInput: {
+          type: "object",
+          required: ["items"],
+          properties: {
+            items: {type: "array", items: {$ref: "#/components/schemas/ScoreItem"}},
+            comment: {type: "string"},
+          },
+        },
+        ScoreDoc: {
+          type: "object",
+          properties: {
+            id: {type: "string"},
+            judgeUid: {type: "string"},
+            items: {type: "array", items: {$ref: "#/components/schemas/ScoreItem"}},
+            total: {type: "number", minimum: 0, maximum: 100},
+            comment: {type: "string"},
+            createdAt: {type: "string", format: "date-time"},
+            updatedAt: {type: "string", format: "date-time"},
+          },
+        },
+        ScoresAggregate: {
+          type: "object",
+          properties: {
+            count: {type: "integer"},
+            avgTotal: {type: "number"},
+            perCategory: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  categoryId: {type: "string"},
+                  avg: {type: "number"},
+                  count: {type: "integer"},
+                },
+              },
+            },
+          },
+        },
+        ScoresHostResponse: {
+          type: "object",
+          properties: {
+            role: {type: "string", enum: ["host"]},
+            scores: {type: "array", items: {$ref: "#/components/schemas/ScoreDoc"}},
+            aggregate: {$ref: "#/components/schemas/ScoresAggregate"},
+          },
+        },
+        ScoresJudgeResponse: {
+          type: "object",
+          properties: {
+            role: {type: "string", enum: ["judge"]},
+            score: {oneOf: [{$ref: "#/components/schemas/ScoreDoc"}, {type: "null"}]},
+          },
+        },
+        ScoresPublicResponse: {
+          type: "object",
+          properties: {
+            role: {type: "string", enum: ["public"]},
+            aggregate: {$ref: "#/components/schemas/ScoresAggregate"},
+          },
+        },
+        AddPerformanceRequest: {
+          type: "object",
+          required: ["name", "groupPasswordPlain"],
+          properties: {
+            name: {type: "string"},
+            groupPasswordPlain: {type: "string"},
+            videoUrl: {oneOf: [{type: "string", format: "url"}, {type: "null"}]},
+            videoStartTs: {oneOf: [{type: "integer"}, {type: "null"}]},
+          },
+        },
+        UpdatePerformanceRequest: {
+          type: "object",
+          properties: {
+            name: {type: "string"},
+            videoUrl: {oneOf: [{type: "string", format: "url"}, {type: "null"}]},
+            videoStartTs: {oneOf: [{type: "integer"}, {type: "null"}]},
+          },
+        },
         // Generic Response Schemas
         SuccessResponse: {
           type: "object",

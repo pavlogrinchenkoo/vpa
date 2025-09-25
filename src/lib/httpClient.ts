@@ -1,5 +1,5 @@
 import { API_BASE } from "./config";
-import { getAccessToken, isAccessExpired, refresh, clearAuth } from "./authClient";
+import { getAccessToken, refresh, clearAuth } from "./authClient";
 
 type RequestOptions = RequestInit & { retryOn401?: boolean };
 

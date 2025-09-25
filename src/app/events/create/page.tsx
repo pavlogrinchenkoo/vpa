@@ -1,0 +1,367 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/lib/auth";
+import {
+  createEvent,
+  listCategories,
+  upsertCategory,
+  deleteCategory,
+  type Category,
+  listPerformances,
+  addPerformance,
+  updatePerformance,
+  deletePerformance,
+  type Performance,
+  getEvent,
+} from "@/api/events.request";
+import { useToast } from "@/components/toast/ToastProvider";
+import CreateEventView from "./CreateEventView";
+
+// Stage 0: Skeleton page for creating an event
+// - No Chakra UI, SCSS modules only
+// - Minimal auth guard (redirect to /login if unauthenticated)
+// - Three sections: Event Info, Categories, Performances
+// - Categories and Performances are disabled until event is created (no logic yet)
+
+export default function CreateEventPage() {
+  const router = useRouter();
+  const { user, loading } = useAuth();
+  const toast = useToast();
+
+  // Placeholder state: when an event is created, we'll store its ID here
+  // For Stage 0 it's always null to keep Categories/Performances disabled
+  const [eventId, setEventId] = useState<string | null>(null);
+
+  // Local form state (Stage 1)
+  const [title, setTitle] = useState("");
+  const [dateInput, setDateInput] = useState(""); // HTML datetime-local value
+  const [isPublic, setIsPublic] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  // Categories state (Stage 2)
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [catsLoading, setCatsLoading] = useState(false);
+  const [catError, setCatError] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [catName, setCatName] = useState("");
+  const [catColor, setCatColor] = useState("#2563eb");
+  const [catWeightPct, setCatWeightPct] = useState<string>("20"); // show percent in UI
+  const [catJudgeEmail, setCatJudgeEmail] = useState<string>("");
+  const [catSubmitting, setCatSubmitting] = useState(false);
+  const [judgeEmailByCategory, setJudgeEmailByCategory] = useState<Record<string, string>>({});
+
+  // Load categories when eventId becomes available
+  useEffect(() => {
+    if (!eventId) return;
+    setCatsLoading(true);
+    listCategories(eventId)
+      .then((list) => setCategories(list))
+      .catch((e) => setCatError((e as Error).message || "Failed to load categories"))
+      .finally(() => setCatsLoading(false));
+  }, [eventId]);
+
+  // Load judge emails from event details if available (Stage 4)
+  useEffect(() => {
+    if (!eventId) return;
+    getEvent(eventId)
+      .then((ev) => {
+        const map: Record<string, string> = {};
+        ev.categories?.forEach((c) => {
+          if (c.id && c.judgeEmail) map[c.id] = c.judgeEmail;
+        });
+        setJudgeEmailByCategory(map);
+      })
+      .catch(() => {
+        // No-op; optional enrichment
+      });
+  }, [eventId]);
+
+  // Performances state (Stage 3)
+  const [performances, setPerformances] = useState<Performance[]>([]);
+  const [perfsLoading, setPerfsLoading] = useState(false);
+  const [perfError, setPerfError] = useState<string | null>(null);
+  const [perfSubmitting, setPerfSubmitting] = useState(false);
+  const [perfEditingId, setPerfEditingId] = useState<string | null>(null);
+  const [perfName, setPerfName] = useState("");
+  const [perfPassword, setPerfPassword] = useState("");
+  const [perfVideoUrl, setPerfVideoUrl] = useState("");
+  const [perfVideoStart, setPerfVideoStart] = useState<string>("");
+
+  useEffect(() => {
+    if (!eventId) return;
+    setPerfsLoading(true);
+    listPerformances(eventId)
+      .then((list) => setPerformances(list))
+      .catch((e) => setPerfError((e as Error).message || "Failed to load performances"))
+      .finally(() => setPerfsLoading(false));
+  }, [eventId]);
+
+  useEffect(() => {
+    if (!loading && !user) {
+      // router.replace("/login");
+    }
+  }, [user, loading, router]);
+
+  const onCreateEventSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSuccess(null);
+    const t = title.trim();
+    if (!t) {
+      setError("Enter event title");
+      return;
+    }
+    if (!dateInput) {
+      setError("Select event date and time");
+      return;
+    }
+    const d = new Date(dateInput);
+    if (Number.isNaN(d.getTime())) {
+      setError("Invalid date/time");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const payload = { title: t, date: d.toISOString(), public: isPublic };
+      const res = await createEvent(payload);
+      setEventId(res.eventId);
+      setSuccess("Event created. You can now manage categories and performances.");
+      toast.success("Event created successfully");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "An error occurred while creating the event";
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const onEditCategory = (c: Category) => {
+    setEditingId(c.id);
+    setCatName(c.name || "");
+    setCatColor(c.color || "#2563eb");
+    setCatWeightPct(String(Math.round((c.weight || 0) * 100)));
+    setCatJudgeEmail("");
+  };
+
+  const onDeleteCategory = async (id: string, name: string) => {
+    if (!eventId) return;
+    const ok = window.confirm(`Delete category “${name}”?`);
+    if (!ok) return;
+    try {
+      await deleteCategory(eventId, id);
+      setCategories((prev) => prev.filter((x) => x.id !== id));
+      toast.success("Category deleted");
+    } catch (e) {
+      const msg = (e as Error).message || "Failed to delete category";
+      toast.error(msg);
+    }
+  };
+
+  const onCategorySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!eventId) return;
+    setCatError(null);
+    setCatSubmitting(true);
+    try {
+      const name = catName.trim();
+      if (!name) throw new Error("Enter category name");
+      const pct = Number(catWeightPct);
+      if (Number.isNaN(pct) || pct < 0 || pct > 100) throw new Error("Weight must be 0–100");
+      const normalized = pct / 100;
+      const res = await upsertCategory(eventId, {
+        categoryId: editingId || undefined,
+        name,
+        color: catColor,
+        weight: normalized,
+        judgeEmail: catJudgeEmail ? catJudgeEmail.trim() : undefined,
+      });
+      setCategories((prev) => {
+        const idx = prev.findIndex((x) => x.id === res.id);
+        if (idx >= 0) {
+          const copy = [...prev];
+          copy[idx] = res;
+          return copy;
+        }
+        return [res, ...prev];
+      });
+      setEditingId(null);
+      setCatName("");
+      setCatColor("#2563eb");
+      setCatWeightPct("20");
+      setCatJudgeEmail("");
+    } catch (e) {
+      const msg = (e as Error).message || "Failed to save category";
+      setCatError(msg);
+      toast.error(msg);
+    } finally {
+      setCatSubmitting(false);
+    }
+  };
+
+  const onCancelCategoryEdit = () => {
+    setEditingId(null);
+    setCatName("");
+    setCatColor("#2563eb");
+    setCatWeightPct("20");
+    setCatJudgeEmail("");
+  };
+
+  const onEditPerformance = (p: Performance) => {
+    setPerfEditingId(p.id);
+    setPerfName(p.name || "");
+    setPerfVideoUrl(p.videoUrl || "");
+    setPerfVideoStart(typeof p.videoStartTs === "number" && !Number.isNaN(p.videoStartTs) ? String(p.videoStartTs) : "");
+    setPerfPassword("");
+  };
+
+  const onDeletePerformance = async (id: string, name: string) => {
+    if (!eventId) return;
+    const ok = window.confirm(`Delete performance “${name}”?`);
+    if (!ok) return;
+    try {
+      await deletePerformance(eventId, id);
+      setPerformances((prev) => prev.filter((x) => x.id !== id));
+      toast.success("Performance deleted");
+    } catch (e) {
+      const msg = (e as Error).message || "Failed to delete performance";
+      toast.error(msg);
+    }
+  };
+
+  const onPerformanceSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!eventId) return;
+    setPerfError(null);
+    setPerfSubmitting(true);
+    try {
+      const name = perfName.trim();
+      if (!name) throw new Error("Enter performance name");
+      const start = perfVideoStart.trim() === "" ? null : Number(perfVideoStart);
+      if (start !== null && (Number.isNaN(start) || start < 0)) throw new Error("Start must be a non-negative number");
+
+      if (perfEditingId) {
+        const updated = await updatePerformance(eventId, perfEditingId, {
+          name,
+          videoUrl: perfVideoUrl ? perfVideoUrl.trim() : null,
+          videoStartTs: start,
+        });
+        setPerformances((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+      } else {
+        if (!perfPassword.trim()) throw new Error("Enter group password to create");
+        const created = await addPerformance(eventId, {
+          name,
+          groupPasswordPlain: perfPassword.trim(),
+          videoUrl: perfVideoUrl ? perfVideoUrl.trim() : null,
+          videoStartTs: start,
+        });
+        setPerformances((prev) => [created, ...prev]);
+      }
+
+      setPerfEditingId(null);
+      setPerfName("");
+      setPerfPassword("");
+      setPerfVideoUrl("");
+      setPerfVideoStart("");
+    } catch (e) {
+      const msg = (e as Error).message || "Failed to save performance";
+      setPerfError(msg);
+      toast.error(msg);
+    } finally {
+      setPerfSubmitting(false);
+    }
+  };
+
+  const onCancelPerformanceEdit = () => {
+    setPerfEditingId(null);
+    setPerfName("");
+    setPerfPassword("");
+    setPerfVideoUrl("");
+    setPerfVideoStart("");
+  };
+
+  // Finish button validation
+  const hasTitle = title.trim().length > 0;
+  const hasValidDate = (() => {
+    if (!dateInput) return false;
+    const d = new Date(dateInput);
+    return !Number.isNaN(d.getTime());
+  })();
+  const hasCategory = categories.length > 0;
+  const hasPerformance = performances.length > 0;
+  const canFinish = Boolean(eventId && hasTitle && hasValidDate && hasCategory && hasPerformance);
+  const finishDisabledReason = canFinish
+    ? null
+    : [
+        hasTitle ? null : "Title is required",
+        hasValidDate ? null : "Date/time is required",
+        hasCategory ? null : "Add at least one category",
+        hasPerformance ? null : "Add at least one performance",
+      ]
+        .filter(Boolean)
+        .join(" • ");
+
+  const onFinish = () => {
+    if (!eventId) return;
+    router.push(`/event/${encodeURIComponent(eventId)}/host`);
+  };
+
+  return (
+    <CreateEventView
+      loading={loading}
+      eventId={eventId}
+      title={title}
+      dateInput={dateInput}
+      isPublic={isPublic}
+      submitting={submitting}
+      error={error}
+      success={success}
+      onChangeTitle={setTitle}
+      onChangeDate={setDateInput}
+      onTogglePublic={setIsPublic}
+      onCreateEventSubmit={onCreateEventSubmit}
+      canFinish={canFinish}
+      finishDisabledReason={finishDisabledReason}
+      onFinish={onFinish}
+      catsLoading={catsLoading}
+      categories={categories}
+      judgeEmailByCategory={judgeEmailByCategory}
+      catError={catError}
+      catSubmitting={catSubmitting}
+      editingId={editingId}
+      catName={catName}
+      catColor={catColor}
+      catWeightPct={catWeightPct}
+      catJudgeEmail={catJudgeEmail}
+      onEditCategory={onEditCategory}
+      onDeleteCategory={onDeleteCategory}
+      onCategorySubmit={onCategorySubmit}
+      onCatName={setCatName}
+      onCatColor={setCatColor}
+      onCatWeight={setCatWeightPct}
+      onCatJudgeEmail={setCatJudgeEmail}
+      onCancelCategoryEdit={onCancelCategoryEdit}
+      perfsLoading={perfsLoading}
+      performances={performances}
+      perfError={perfError}
+      perfSubmitting={perfSubmitting}
+      perfEditingId={perfEditingId}
+      perfName={perfName}
+      perfPassword={perfPassword}
+      perfVideoUrl={perfVideoUrl}
+      perfVideoStart={perfVideoStart}
+      onEditPerformance={onEditPerformance}
+      onDeletePerformance={onDeletePerformance}
+      onPerformanceSubmit={onPerformanceSubmit}
+      onPerfName={setPerfName}
+      onPerfPassword={setPerfPassword}
+      onPerfVideoUrl={setPerfVideoUrl}
+      onPerfVideoStart={setPerfVideoStart}
+      onCancelPerformanceEdit={onCancelPerformanceEdit}
+    />
+  );
+}

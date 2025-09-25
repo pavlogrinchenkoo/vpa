@@ -1,0 +1,247 @@
+import type {Request, Response} from "express";
+import {z} from "zod";
+import {withErrorHandling, createValidationOptions} from "../utils/controller-wrapper.js";
+import {AppError} from "../utils/errors.js";
+import {assertHost, assertStatus} from "../utils/assert.js";
+import {serverTimestamp} from "../utils/firestore.js";
+import type {Performance} from "../types/event.js";
+import {PerformanceModel} from "../models/performances.js";
+import {hashPassword, verifyPassword as verifyPwd} from "../services/hash.service.js";
+import {randomBytes} from "crypto";
+import {signGroupAccess} from "../services/token.service.js";
+
+const addPerformanceSchema = z.object({
+  name: z.string().min(1).max(200),
+  groupPasswordPlain: z.string().min(1),
+  videoUrl: z.string().url().optional().nullable(),
+  videoStartTs: z.number().int().nonnegative().optional().nullable(),
+});
+
+const updatePerformanceSchema = z.object({
+  name: z.string().min(1).max(200).optional(),
+  videoUrl: z.string().url().optional().nullable(),
+  videoStartTs: z.number().int().nonnegative().optional().nullable(),
+});
+
+export class PerformanceController {
+  private model = new PerformanceModel();
+
+  list = withErrorHandling(
+    async (req: Request, res: Response): Promise<void> => {
+      const {eventId} = req.params as {eventId: string};
+      if (!req.user?.uid) throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
+      await assertHost(eventId, req.user.uid);
+      const status = typeof req.query.status === "string" ? (req.query.status as Performance["status"]) : undefined;
+      const items = await this.model.list(eventId, status);
+      res.status(200).json(items);
+    },
+    createValidationOptions(
+      undefined,
+      "PerformanceController.list",
+      "Failed to list performances",
+      "LIST_PERFORMANCES_ERROR"
+    )
+  );
+
+  add = withErrorHandling(
+    async (req: Request, res: Response): Promise<void> => {
+      const {eventId} = req.params as {eventId: string};
+      if (!req.user?.uid) throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
+      await assertHost(eventId, req.user.uid);
+
+      const {name, groupPasswordPlain, videoUrl, videoStartTs} = req.body as z.infer<typeof addPerformanceSchema>;
+      const groupPasswordHash = await hashPassword(groupPasswordPlain);
+
+      const payload: Omit<Performance, "id" | "createdAt" | "updatedAt"> = {
+        name,
+        status: "Pending",
+        groupPasswordHash,
+        videoUrl: videoUrl ?? null,
+        videoStartTs: videoStartTs ?? null,
+        startedAt: null,
+        evaluatedAt: null,
+        released: false,
+      };
+
+      const created = await this.model.create(eventId, payload);
+      res.status(201).json(created);
+    },
+    createValidationOptions(
+      addPerformanceSchema,
+      "PerformanceController.add",
+      "Failed to add performance",
+      "ADD_PERFORMANCE_ERROR"
+    )
+  );
+
+  update = withErrorHandling(
+    async (req: Request, res: Response): Promise<void> => {
+      const {eventId, performanceId} = req.params as {eventId: string; performanceId: string};
+      if (!req.user?.uid) throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
+      await assertHost(eventId, req.user.uid);
+
+      const {name, videoUrl, videoStartTs} = req.body as z.infer<typeof updatePerformanceSchema>;
+      const payload: Partial<Performance> = {
+        name,
+        videoUrl: videoUrl ?? undefined,
+        videoStartTs: videoStartTs ?? undefined,
+      };
+
+      const updated = await this.model.update(eventId, performanceId, payload);
+      if (!updated) throw new AppError("Performance not found", 404, "PERFORMANCE_NOT_FOUND");
+      res.status(200).json(updated);
+    },
+    createValidationOptions(
+      updatePerformanceSchema,
+      "PerformanceController.update",
+      "Failed to update performance",
+      "UPDATE_PERFORMANCE_ERROR"
+    )
+  );
+
+  start = withErrorHandling(
+    async (req: Request, res: Response): Promise<void> => {
+      const {eventId, performanceId} = req.params as {eventId: string; performanceId: string};
+      if (!req.user?.uid) throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
+      await assertHost(eventId, req.user.uid);
+
+      const perf = await this.model.get(eventId, performanceId);
+      if (!perf) throw new AppError("Performance not found", 404, "PERFORMANCE_NOT_FOUND");
+      assertStatus(perf, ["Pending"]);
+
+      const updated = await this.model.update(eventId, performanceId, {
+        status: "In Progress",
+        startedAt: serverTimestamp() as unknown as Performance["startedAt"],
+      });
+      if (!updated) throw new AppError("Failed to start performance", 500, "START_PERFORMANCE_ERROR");
+      res.status(200).json(updated);
+    },
+    createValidationOptions(
+      undefined,
+      "PerformanceController.start",
+      "Failed to start performance",
+      "START_PERFORMANCE_ERROR"
+    )
+  );
+
+  end = withErrorHandling(
+    async (req: Request, res: Response): Promise<void> => {
+      const {eventId, performanceId} = req.params as {eventId: string; performanceId: string};
+      if (!req.user?.uid) throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
+      await assertHost(eventId, req.user.uid);
+
+      const perf = await this.model.get(eventId, performanceId);
+      if (!perf) throw new AppError("Performance not found", 404, "PERFORMANCE_NOT_FOUND");
+      assertStatus(perf, ["In Progress"]);
+
+      const updated = await this.model.update(eventId, performanceId, {
+        status: "Evaluated",
+        evaluatedAt: serverTimestamp() as unknown as Performance["evaluatedAt"],
+      });
+      if (!updated) throw new AppError("Failed to end performance", 500, "END_PERFORMANCE_ERROR");
+      res.status(200).json(updated);
+    },
+    createValidationOptions(
+      undefined,
+      "PerformanceController.end",
+      "Failed to end performance",
+      "END_PERFORMANCE_ERROR"
+    )
+  );
+
+  release = withErrorHandling(
+    async (req: Request, res: Response): Promise<void> => {
+      const {eventId, performanceId} = req.params as {eventId: string; performanceId: string};
+      if (!req.user?.uid) throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
+      await assertHost(eventId, req.user.uid);
+
+      const perf = await this.model.get(eventId, performanceId);
+      if (!perf) throw new AppError("Performance not found", 404, "PERFORMANCE_NOT_FOUND");
+
+      const updated = await this.model.update(eventId, performanceId, {released: true});
+      if (!updated) throw new AppError("Failed to release performance", 500, "RELEASE_PERFORMANCE_ERROR");
+      res.status(200).json(updated);
+    },
+    createValidationOptions(
+      undefined,
+      "PerformanceController.release",
+      "Failed to release performance",
+      "RELEASE_PERFORMANCE_ERROR"
+    )
+  );
+
+  resetPassword = withErrorHandling(
+    async (req: Request, res: Response): Promise<void> => {
+      const {eventId, performanceId} = req.params as {eventId: string; performanceId: string};
+      if (!req.user?.uid) throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
+      await assertHost(eventId, req.user.uid);
+
+      const schema = z.object({
+        newGroupPasswordPlain: z.string().min(6).max(64).optional(),
+        length: z.number().int().min(6).max(32).optional(),
+      });
+      const {newGroupPasswordPlain, length} = schema.parse(req.body || {});
+
+      const password = newGroupPasswordPlain ??
+        randomBytes(Math.ceil((length ?? 12) * 0.75))
+          .toString("base64")
+          .replace(/[^a-zA-Z0-9]/g, "")
+          .slice(0, length ?? 12);
+
+      const groupPasswordHash = await hashPassword(password);
+      const updated = await this.model.update(eventId, performanceId, {groupPasswordHash});
+      if (!updated) throw new AppError("Performance not found", 404, "PERFORMANCE_NOT_FOUND");
+
+      res.status(200).json({success: true, newGroupPassword: password});
+    },
+    createValidationOptions(
+      undefined,
+      "PerformanceController.resetPassword",
+      "Failed to reset performance password",
+      "RESET_PERFORMANCE_PASSWORD_ERROR"
+    )
+  );
+
+  delete = withErrorHandling(
+    async (req: Request, res: Response): Promise<void> => {
+      const {eventId, performanceId} = req.params as {eventId: string; performanceId: string};
+      if (!req.user?.uid) throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
+      await assertHost(eventId, req.user.uid);
+
+      const ok = await this.model.delete(eventId, performanceId);
+      if (!ok) throw new AppError("Performance not found", 404, "PERFORMANCE_NOT_FOUND");
+      res.status(200).json({success: true});
+    },
+    createValidationOptions(
+      undefined,
+      "PerformanceController.delete",
+      "Failed to delete performance",
+      "DELETE_PERFORMANCE_ERROR"
+    )
+  );
+
+  verifyPassword = withErrorHandling(
+    async (req: Request, res: Response): Promise<void> => {
+      const {eventId, performanceId} = req.params as {eventId: string; performanceId: string};
+      const schema = z.object({groupPasswordPlain: z.string().min(1)});
+      const {groupPasswordPlain} = schema.parse(req.body || {});
+
+      const perf = await this.model.get(eventId, performanceId);
+      if (!perf) throw new AppError("Performance not found", 404, "PERFORMANCE_NOT_FOUND");
+
+      const ok = await verifyPwd(groupPasswordPlain, perf.groupPasswordHash);
+      if (!ok) throw new AppError("Invalid group password", 401, "INVALID_GROUP_PASSWORD");
+
+      const token = signGroupAccess({eventId, performanceId, role: "participant"}, 15 * 60);
+      res.status(200).json({access: token, tokenType: "group", expiresIn: 15 * 60});
+    },
+    createValidationOptions(
+      undefined,
+      "PerformanceController.verifyPassword",
+      "Failed to verify group password",
+      "VERIFY_GROUP_PASSWORD_ERROR"
+    )
+  );
+}
+
+export const performanceController = new PerformanceController();

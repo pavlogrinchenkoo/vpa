@@ -10,7 +10,9 @@ type Props = React.InputHTMLAttributes<HTMLInputElement> & {
 
 export default function PasswordField({ label, id, error, ...rest }: Props) {
   const [show, setShow] = React.useState(false);
-  const inputId = id || React.useId();
+  // Always call useId unconditionally, then choose final id
+  const generatedId = React.useId();
+  const inputId = id ?? generatedId;
 
   return (
     <div className={styles.row}>

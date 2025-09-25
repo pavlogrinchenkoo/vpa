@@ -1,0 +1,18 @@
+/* Unified skeleton styles */
+.row {
+  width: 100%;
+  height: var(--sk-height, 48px);
+  border: 1px solid var(--border);
+  border-radius: var(--sk-radius, 12px);
+  background: linear-gradient(90deg,
+              transparent,
+              color-mix(in oklab, var(--card) 70%, #e5e7eb),
+              transparent);
+  background-size: 200% 100%;
+  animation: sk 1.2s infinite;
+}
+
+@keyframes sk {
+  0% { background-position: 180% 0; }
+  100% { background-position: -20% 0; }
+}

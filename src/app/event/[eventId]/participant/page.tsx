@@ -1,8 +1,8 @@
 "use client";
 
-import { Container, Box, Heading } from "@chakra-ui/react";
 import { useParams } from "next/navigation";
 import Protected from "@/components/Protected";
+import styles from "./page.module.scss";
 
 export default function ParticipantPage() {
   const params = useParams<{ eventId: string }>();
@@ -10,12 +10,12 @@ export default function ParticipantPage() {
 
   return (
     <Protected requiredRole="participant" eventId={eventId}>
-      <Container maxW="4xl" py={16}>
-        <Box mb={8}>
-          <Heading size="lg">Participant</Heading>
-        </Box>
-        <Box color="gray.600">Your results will appear after release.</Box>
-      </Container>
+      <div className={styles.page}>
+        <header className={styles.header}>
+          <h1 className={styles.title}>Participant</h1>
+          <p className={styles.subtitle}>Your results will appear after release.</p>
+        </header>
+      </div>
     </Protected>
   );
 }

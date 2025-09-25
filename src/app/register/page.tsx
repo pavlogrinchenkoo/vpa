@@ -2,14 +2,9 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import AuthLayout from "@/components/auth/AuthLayout";
-import TextField from "@/components/ui/TextField";
-import PasswordField from "@/components/ui/PasswordField";
-import Button from "@/components/ui/Button";
-import Alert from "@/components/ui/Alert";
-import styles from "./page.module.scss";
-import { signUp } from "@/lib/authClient";
-import { getUserById } from "@/lib/users";
+import { signUp } from "@/api/auth.request";
+import { getUserById } from "@/api/users.request";
+import RegisterView from "./RegisterView";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -39,46 +34,17 @@ export default function RegisterPage() {
   };
 
   return (
-    <AuthLayout title="Create account" subtitle="Sign up to get started.">
-      {error ? <Alert>{error}</Alert> : null}
-
-      <form className={styles.form} onSubmit={onSubmit}>
-        <TextField
-          label="Email"
-          type="email"
-          placeholder="you@example.com"
-          value={email}
-          onChange={(e) => setEmail(e.currentTarget.value)}
-          required
-        />
-
-        <PasswordField
-          label="Password"
-          placeholder="At least 6 characters"
-          value={password}
-          onChange={(e) => setPassword(e.currentTarget.value)}
-          required
-        />
-
-        <PasswordField
-          label="Confirm password"
-          placeholder="Repeat your password"
-          value={confirm}
-          onChange={(e) => setConfirm(e.currentTarget.value)}
-          required
-        />
-
-        <Button type="submit" fullWidth loading={submitting}>
-          Create account
-        </Button>
-
-        <p className={`${styles.center} ${styles.muted}`}>
-          Already have an account?{" "}
-          <Button type="button" variant="link" onClick={() => router.push("/login")}>
-            Sign in
-          </Button>
-        </p>
-      </form>
-    </AuthLayout>
+    <RegisterView
+      email={email}
+      password={password}
+      confirm={confirm}
+      submitting={submitting}
+      error={error}
+      onEmailChange={setEmail}
+      onPasswordChange={setPassword}
+      onConfirmChange={setConfirm}
+      onSubmit={onSubmit}
+      onGoLogin={() => router.push("/login")}
+    />
   );
 }

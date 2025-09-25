@@ -1,0 +1,698 @@
+import {Router} from "express";
+import {eventController} from "../controllers/event.controller.js";
+import {categoryController} from "../controllers/category.controller.js";
+import {performanceController} from "../controllers/performance.controller.js";
+import {scoreController} from "../controllers/score.controller.js";
+import {authenticateBearer, optionalAuth} from "../middleware/auth.js";
+
+const router = Router();
+
+/**
+ * @swagger
+ * /events:
+ *   get:
+ *     summary: List events (own + public)
+ *     description: Returns a small model list of events that are public or belong to the current user.
+ *     tags: [Events]
+ *     parameters:
+ *       - in: query
+ *         name: q
+ *         schema:
+ *           type: string
+ *         description: Optional search query by title (contains)
+ *     responses:
+ *       200:
+ *         description: Events list
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/EventListResponse'
+ *       500:
+ *         description: Internal server error
+ */
+router.get("/", authenticateBearer, eventController.list);
+
+/**
+ * @swagger
+ * /events:
+ *   post:
+ *     summary: Create a new event
+ *     description: Creates an event with the authenticated user as host
+ *     tags: [Events]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/CreateEventRequest'
+ *     responses:
+ *       201:
+ *         description: Event created
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 eventId:
+ *                   type: string
+ *                   description: Created event ID
+ *       400:
+ *         description: Validation error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ *       401:
+ *         description: Unauthorized
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ *       500:
+ *         description: Internal server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+*/
+router.post("/", authenticateBearer, eventController.createEvent);
+
+/**
+ * @swagger
+ * /events/{eventId}:
+ *   get:
+ *     summary: Get event details (host-only)
+ *     description: Returns base event, categories (with judge info), and performances. Host-only.
+ *     tags: [Events]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Event details
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/EventDetails'
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Host only
+ *       404:
+ *         description: Event not found
+ *       500:
+ *         description: Internal server error
+ */
+router.get("/:eventId", authenticateBearer, eventController.details);
+
+/**
+ * @swagger
+ * /events/{eventId}/categories:
+ *   post:
+ *     summary: Create or update a category (upsert)
+ *     description: Host-only. Creates a new category when categoryId is omitted, or updates existing when provided.
+ *     tags: [Events, Categories]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: Event ID
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/UpsertCategoryRequest'
+ *     responses:
+ *       201:
+ *         description: Category created
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Category'
+ *       200:
+ *         description: Category updated
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Category'
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Host only
+ *       404:
+ *         description: Category not found (for update)
+ *       500:
+ *         description: Internal server error
+ */
+router.post("/:eventId/categories", authenticateBearer, categoryController.upsert);
+
+/**
+ * @swagger
+ * /events/{eventId}/categories:
+ *   delete:
+ *     summary: Delete a category
+ *     description: Host-only. Deletes a category by ID.
+ *     tags: [Events, Categories]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: Event ID
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/DeleteCategoryRequest'
+ *     responses:
+ *       200:
+ *         description: Category deleted
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/SuccessResponse'
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Host only
+ *       404:
+ *         description: Category not found
+ *       500:
+ *         description: Internal server error
+ */
+router.delete("/:eventId/categories", authenticateBearer, categoryController.delete);
+
+/**
+ * @swagger
+ * /events/{eventId}/categories:
+ *   get:
+ *     summary: List categories (host-only)
+ *     tags: [Events, Categories]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Categories list
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/CategoriesListResponse'
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Host only
+ *       404:
+ *         description: Event not found
+ */
+router.get("/:eventId/categories", authenticateBearer, categoryController.list);
+
+/**
+ * @swagger
+ * /events/{eventId}/performances:
+ *   post:
+ *     summary: Add performance
+ *     description: Host-only. Creates a new performance with Pending status. Password will be hashed.
+ *     tags: [Events, Performances]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: Event ID
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/AddPerformanceRequest'
+ *     responses:
+ *       201:
+ *         description: Performance created
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Performance'
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Host only
+ *       500:
+ *         description: Internal server error
+ */
+router.post("/:eventId/performances", authenticateBearer, performanceController.add);
+
+/**
+ * @swagger
+ * /events/{eventId}/performances:
+ *   get:
+ *     summary: List performances (host-only)
+ *     tags: [Events, Performances]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: status
+ *         schema:
+ *           type: string
+ *           enum: ["Pending", "In Progress", "Evaluated"]
+ *         description: Optional status filter
+ *     responses:
+ *       200:
+ *         description: Performances list
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/PerformancesListResponse'
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Host only
+ */
+router.get("/:eventId/performances", authenticateBearer, performanceController.list);
+
+/**
+ * @swagger
+ * /events/{eventId}/performances/{performanceId}:
+ *   patch:
+ *     summary: Update performance (name/video fields)
+ *     description: Host-only. Does not change status.
+ *     tags: [Events, Performances]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/UpdatePerformanceRequest'
+ *     responses:
+ *       200:
+ *         description: Performance updated
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Performance'
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Host only
+ *       404:
+ *         description: Performance not found
+ *       500:
+ *         description: Internal server error
+ */
+router.patch("/:eventId/performances/:performanceId", authenticateBearer, performanceController.update);
+
+/**
+ * @swagger
+ * /events/{eventId}/performances/{performanceId}:
+ *   delete:
+ *     summary: Delete performance
+ *     description: Host-only. Deletes a performance and its scores.
+ *     tags: [Events, Performances]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Performance deleted
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/SuccessResponse'
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Host only
+ *       404:
+ *         description: Performance not found
+ *       500:
+ *         description: Internal server error
+ */
+router.delete("/:eventId/performances/:performanceId", authenticateBearer, performanceController.delete);
+
+/**
+ * @swagger
+ * /events/{eventId}/performances/{performanceId}/start:
+ *   post:
+ *     summary: Start evaluation (Pending -> In Progress)
+ *     description: Host-only. Sets startedAt.
+ *     tags: [Events, Performances]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Performance started
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Performance'
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Host only
+ *       404:
+ *         description: Performance not found
+ *       409:
+ *         description: Invalid status
+ *       500:
+ *         description: Internal server error
+ */
+router.post("/:eventId/performances/:performanceId/start", authenticateBearer, performanceController.start);
+
+/**
+ * @swagger
+ * /events/{eventId}/performances/{performanceId}/end:
+ *   post:
+ *     summary: End evaluation (In Progress -> Evaluated)
+ *     description: Host-only. Sets evaluatedAt.
+ *     tags: [Events, Performances]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Performance ended
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Performance'
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Host only
+ *       404:
+ *         description: Performance not found
+ *       409:
+ *         description: Invalid status
+ *       500:
+ *         description: Internal server error
+ */
+router.post("/:eventId/performances/:performanceId/end", authenticateBearer, performanceController.end);
+
+/**
+ * @swagger
+ * /events/{eventId}/performances/{performanceId}/release:
+ *   post:
+ *     summary: Release results for performance
+ *     description: Host-only. Sets released=true on the performance.
+ *     tags: [Events, Performances]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Performance released
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Performance'
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Host only
+ *       404:
+ *         description: Performance not found
+ *       500:
+ *         description: Internal server error
+ */
+router.post("/:eventId/performances/:performanceId/release", authenticateBearer, performanceController.release);
+
+/**
+ * @swagger
+ * /events/{eventId}/performances/{performanceId}/verify-password:
+ *   post:
+ *     summary: Verify group password and issue short-lived access token
+ *     description: Public endpoint. Verifies provided groupPasswordPlain and returns a short-lived access token.
+ *     tags: [Events, Performances]
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/VerifyPasswordRequest'
+ *     responses:
+ *       200:
+ *         description: Group access token issued
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/VerifyPasswordResponse'
+ *       401:
+ *         description: Invalid group password
+ *       404:
+ *         description: Performance not found
+ *       500:
+ *         description: Internal server error
+ */
+router.post("/:eventId/performances/:performanceId/verify-password", performanceController.verifyPassword);
+
+/**
+ * @swagger
+ * /events/{eventId}/performances/{performanceId}/scores:
+ *   post:
+ *     summary: Submit or update judge score for a performance
+ *     description: Judge-only. Submits scores per category and a comment. Overwrites previous submission by the same judge.
+ *     tags: [Events, Scores]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [items]
+ *             properties:
+ *               items:
+ *                 type: array
+ *                 items:
+ *                   type: object
+ *                   properties:
+ *                     categoryId:
+ *                       type: string
+ *                     score:
+ *                       type: number
+ *                       minimum: 0
+ *                       maximum: 100
+ *                     comment:
+ *                       type: string
+ *               comment:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Score saved
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ScoreDoc'
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Not assigned judge for one or more categories
+ *       404:
+ *         description: Event or Performance not found
+ *       500:
+ *         description: Internal server error
+ */
+router.post("/:eventId/performances/:performanceId/scores", authenticateBearer, scoreController.upsert);
+
+/**
+ * @swagger
+ * /events/{eventId}/performances/{performanceId}/scores:
+ *   get:
+ *     summary: Get scores for a performance
+ *     description: Host sees all + aggregate; judge sees own; public sees aggregate only if performance released.
+ *     tags: [Events, Scores]
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Scores response depending on role
+ *         content:
+ *           application/json:
+ *             schema:
+ *               oneOf:
+ *                 - $ref: '#/components/schemas/ScoresHostResponse'
+ *                 - $ref: '#/components/schemas/ScoresJudgeResponse'
+ *                 - $ref: '#/components/schemas/ScoresPublicResponse'
+ *       403:
+ *         description: Forbidden
+ *       404:
+ *         description: Event or Performance not found
+ *       500:
+ *         description: Internal server error
+ */
+router.get("/:eventId/performances/:performanceId/scores", optionalAuth, scoreController.getForPerformance);
+
+/**
+ * @swagger
+ * /events/{eventId}/performances/{performanceId}/reset-password:
+ *   post:
+ *     summary: Reset or set a new group password for performance
+ *     description: Host-only. Generates a random password or uses provided newGroupPasswordPlain, stores hashed value and returns the plain new password.
+ *     tags: [Events, Performances]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: false
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               newGroupPasswordPlain:
+ *                 type: string
+ *                 description: Optional explicit new password (6..64)
+ *               length:
+ *                 type: integer
+ *                 description: Optional length for generated password (6..32)
+ *     responses:
+ *       200:
+ *         description: Password reset
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 newGroupPassword:
+ *                   type: string
+ *                   description: The new plain password (show once)
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Host only
+ *       404:
+ *         description: Performance not found
+ *       500:
+ *         description: Internal server error
+ */
+router.post("/:eventId/performances/:performanceId/reset-password", authenticateBearer, performanceController.resetPassword);
+
+export default router;

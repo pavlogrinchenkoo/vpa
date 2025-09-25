@@ -2,14 +2,9 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import AuthLayout from "@/components/auth/AuthLayout";
-import TextField from "@/components/ui/TextField";
-import PasswordField from "@/components/ui/PasswordField";
-import Button from "@/components/ui/Button";
-import Alert from "@/components/ui/Alert";
-import styles from "./page.module.scss";
-import { signIn } from "@/lib/authClient";
-import { getUserById } from "@/lib/users";
+import { signIn } from "@/api/auth.request";
+import { getUserById } from "@/api/users.request";
+import LoginView from "./LoginView";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -35,44 +30,16 @@ export default function LoginPage() {
   };
 
   return (
-    <AuthLayout title="Sign in" subtitle="Welcome back! Enter your credentials.">
-      {error ? <Alert>{error}</Alert> : null}
-
-      <form className={styles.form} onSubmit={onSubmit}>
-        <TextField
-          label="Email"
-          type="email"
-          placeholder="you@example.com"
-          value={email}
-          onChange={(e) => setEmail(e.currentTarget.value)}
-          required
-        />
-
-        <PasswordField
-          label="Password"
-          placeholder="••••••••"
-          value={password}
-          onChange={(e) => setPassword(e.currentTarget.value)}
-          required
-        />
-
-        <div className={styles.rowEnd}>
-          <Button type="button" variant="link" onClick={() => router.push("/reset-password")}>
-            Forgot password?
-          </Button>
-        </div>
-
-        <Button type="submit" fullWidth loading={submitting}>
-          Sign In
-        </Button>
-
-        <p className={`${styles.center} ${styles.muted}`}>
-          Don’t have an account?{" "}
-          <Button type="button" variant="link" onClick={() => router.push("/register")}>
-            Create one
-          </Button>
-        </p>
-      </form>
-    </AuthLayout>
+    <LoginView
+      email={email}
+      password={password}
+      submitting={submitting}
+      error={error}
+      onEmailChange={setEmail}
+      onPasswordChange={setPassword}
+      onSubmit={onSubmit}
+      onForgotPassword={() => router.push("/reset-password")}
+      onGoRegister={() => router.push("/register")}
+    />
   );
 }

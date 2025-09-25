@@ -1,19 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  Container,
-  Box,
-  Heading,
-  Field,
-  Input,
-  Button,
-  RadioGroup,
-  Stack,
-  Alert,
-} from "@chakra-ui/react";
 import { useParams, useRouter } from "next/navigation";
 import { useAuth, refreshClaims } from "@/lib/auth";
+import { useToast } from "@/components/toast/ToastProvider";
+import styles from "./page.module.scss";
 
 type Role = "host" | "judge" | "participant";
 
@@ -22,6 +13,7 @@ export default function JoinEventPage() {
   const params = useParams<{ eventId: string }>();
   const eventId = (params?.eventId as string) || "";
   const { user, loading } = useAuth();
+  const toast = useToast();
 
   const [role, setRole] = useState<Role>("participant");
   const [code, setCode] = useState("");
@@ -71,69 +63,51 @@ export default function JoinEventPage() {
           ? err.message
           : "Failed to verify access code. Please check and try again.";
       setError(message);
+      toast.error(message);
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <Container maxW="md" py={16}>
-      <Box mb={8}>
-        <Heading size="lg">Join Event</Heading>
-        <Box mt={2} color="gray.600">
-          Event ID: {eventId}
-        </Box>
-      </Box>
+    <div className={styles.page}>
+      <header className={styles.header}>
+        <h1 className={styles.title}>Join event</h1>
+        <p className={styles.subtitle}>Event ID: {eventId}</p>
+      </header>
 
-      {error && (
-        <Alert.Root status="error" mb={4}>
-          <Alert.Indicator />
-          <Alert.Description>{error}</Alert.Description>
-        </Alert.Root>
-      )}
+      {error && <div className={styles.error}>{error}</div>}
 
-      <Box as="form" onSubmit={onSubmit}>
-        <Field.Root as="fieldset" mb={4}>
-          <Field.Label as="legend">Select your role</Field.Label>
-          <RadioGroup.Root
-            onValueChange={(e: { value: string | null }) => setRole((e.value as Role) || "participant")}
-            value={role}
-            name="role"
-          >
-            <Stack direction="column" gap={2}>
-              <RadioGroup.Item value="participant">
-                <RadioGroup.ItemHiddenInput />
-                <RadioGroup.ItemIndicator />
-                <RadioGroup.ItemText>Participant / Director</RadioGroup.ItemText>
-              </RadioGroup.Item>
-              <RadioGroup.Item value="judge">
-                <RadioGroup.ItemHiddenInput />
-                <RadioGroup.ItemIndicator />
-                <RadioGroup.ItemText>Judge</RadioGroup.ItemText>
-              </RadioGroup.Item>
-              <RadioGroup.Item value="host">
-                <RadioGroup.ItemHiddenInput />
-                <RadioGroup.ItemIndicator />
-                <RadioGroup.ItemText>Host</RadioGroup.ItemText>
-              </RadioGroup.Item>
-            </Stack>
-          </RadioGroup.Root>
-        </Field.Root>
+      <form onSubmit={onSubmit} className={styles.form}>
+        <fieldset className={styles.fieldset}>
+          <legend className={styles.label}>Select your role</legend>
+          <div className={styles.radioGroup}>
+            <label className={styles.radioItem}>
+              <input type="radio" name="role" value="participant" checked={role === "participant"} onChange={() => setRole("participant")} />
+              <span>Participant / Director</span>
+            </label>
+            <label className={styles.radioItem}>
+              <input type="radio" name="role" value="judge" checked={role === "judge"} onChange={() => setRole("judge")} />
+              <span>Judge</span>
+            </label>
+            <label className={styles.radioItem}>
+              <input type="radio" name="role" value="host" checked={role === "host"} onChange={() => setRole("host")} />
+              <span>Host</span>
+            </label>
+          </div>
+        </fieldset>
 
-        <Field.Root mb={6}>
-          <Field.Label>Access Code</Field.Label>
-          <Input
-            value={code}
-            onChange={(e) => setCode(e.currentTarget.value)}
-            placeholder="Enter your access code"
-            required
-          />
-        </Field.Root>
+        <div className={styles.field}>
+          <label className={styles.label} htmlFor="accessCode">Access code</label>
+          <input id="accessCode" className={styles.input} value={code} onChange={(e) => setCode(e.currentTarget.value)} placeholder="Enter your code" required />
+        </div>
 
-        <Button colorScheme="blue" type="submit" loading={submitting} disabled={!user}>
-          Continue
-        </Button>
-      </Box>
-    </Container>
+        <div className={styles.actions}>
+          <button type="submit" className={`${styles.btn} ${styles.btnPrimary}`} disabled={!user || submitting}>
+            {submitting ? "Verifying…" : "Continue"}
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }

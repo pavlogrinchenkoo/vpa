@@ -4,6 +4,7 @@
  */
 export const FIREBASE_COLLECTIONS = {
   USERS: "users",
+  EVENTS: "events",
   VENUES: "venues",
 } as const;
 

@@ -12,8 +12,11 @@
     "deploy:dev": "firebase use dev && firebase deploy --only functions",
     "deploy:dev2": "firebase use dev2 && firebase deploy --only functions",
     "deploy:stage": "firebase use stage && firebase deploy --only functions",
+    "deploy:indexes": "firebase use dev && firebase deploy --only firestore:indexes",
     "test": "jest",
     "test:watch": "jest --watch",
+    "test:flow": "tsx scripts/flow.test.ts",
+    "test:assert": "tsx scripts/assert.test.ts",
     "lint": "eslint --ext .js,.ts .",
     "lint:fix": "eslint --ext .js,.ts . --fix"
   },

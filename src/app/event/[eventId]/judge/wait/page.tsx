@@ -1,8 +1,8 @@
 "use client";
 
-import { Container, Box, Heading } from "@chakra-ui/react";
 import { useParams } from "next/navigation";
 import Protected from "@/components/Protected";
+import styles from "./page.module.scss";
 
 export default function JudgeWaitPage() {
   const params = useParams<{ eventId: string }>();
@@ -10,14 +10,13 @@ export default function JudgeWaitPage() {
 
   return (
     <Protected requiredRole="judge" eventId={eventId}>
-      <Container maxW="4xl" py={16}>
-        <Box mb={8}>
-          <Heading size="lg">Judging Queue</Heading>
-        </Box>
-        <Box color="gray.600">
-          Placeholder: list of performances with statuses (read-only).
-        </Box>
-      </Container>
+      <div className={styles.page}>
+        <header className={styles.header}>
+          <h1 className={styles.title}>Judging queue</h1>
+          <p className={styles.subtitle}>List of performances with statuses (read-only).</p>
+        </header>
+        <div className={styles.placeholderBox}>Placeholder: the list will appear here.</div>
+      </div>
     </Protected>
   );
 }
