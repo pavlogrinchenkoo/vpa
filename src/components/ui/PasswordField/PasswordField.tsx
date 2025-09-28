@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import styles from "./PasswordField.module.scss";
+import Button from "@/components/ui/Button";
 
 type Props = React.InputHTMLAttributes<HTMLInputElement> & {
   label: string;
@@ -26,14 +27,15 @@ export default function PasswordField({ label, id, error, ...rest }: Props) {
           {...rest}
         />
         <span className={styles.right}>
-          <button
+          <Button
             type="button"
+            variant="link"
             className={styles.iconBtn}
             onClick={() => setShow((v) => !v)}
             aria-label={show ? "Hide password" : "Show password"}
           >
             {show ? "Hide" : "Show"}
-          </button>
+          </Button>
         </span>
       </div>
 

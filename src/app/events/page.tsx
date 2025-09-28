@@ -33,7 +33,7 @@ export default function EventsLandingPage() {
       return;
     }
     setError(null);
-    router.push(`/event/${encodeURIComponent(eventId.trim())}/join`);
+    router.push(`/event/${encodeURIComponent(eventId.trim())}`);
   };
 
   return (
@@ -44,7 +44,7 @@ export default function EventsLandingPage() {
       items={items}
       onEventIdChange={setEventId}
       onOpenById={openEvent}
-      onOpenItem={(id) => router.push(`/event/${encodeURIComponent(id)}/join`)}
+      onOpenItem={(id) => router.push(`/event/${encodeURIComponent(id)}`)}
     />
   );
 }

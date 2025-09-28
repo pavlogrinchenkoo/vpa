@@ -1,3 +1,99 @@
+## Realtime (SSE)
+
+This backend exposes a secure Server‑Sent Events (SSE) stream per event. Access is granted via a short‑lived token bound to user (host) and event.
+
+### 1) Issue SSE Access Token
+
+POST `/events/{eventId}/sse-token` (host-only)
+
+Headers:
+- Authorization: Bearer <Firebase ID Token>
+
+Response:
+```
+{
+  "access": "<signed-token>",
+  "exp": 1727000000,
+  "jti": "Z3Jlc2g2Z3R4c2..."
+}
+```
+
+Notes:
+- Token TTL defaults to 600 seconds (10 minutes). See env `SSE_TOKEN_TTL_SEC`.
+- Rate‑limited per uid+event via `SSE_TOKEN_ISSUE_LIMIT_PER_MIN`.
+
+### 2) Open SSE Stream
+
+GET `/events/{eventId}/stream?access=<token>`
+
+Headers:
+- Accept: text/event-stream
+
+curl example:
+```
+curl -N -H "Accept: text/event-stream" \
+  "http://localhost:3000/events/<eventId>/stream?access=<ACCESS_TOKEN>"
+```
+
+Browser example (EventSource):
+```
+const es = new EventSource(`/events/${eventId}/stream?access=${encodeURIComponent(access)}`);
+
+es.addEventListener('ready', (e) => {
+  console.log('ready', JSON.parse(e.data));
+});
+
+es.addEventListener('initial_snapshot', (e) => {
+  const snapshot = JSON.parse(e.data);
+  // snapshot = { event, categories, performances }
+});
+
+es.addEventListener('event_updated', (e) => {
+  const ev = JSON.parse(e.data);
+});
+
+es.addEventListener('category_upserted', (e) => {
+  const c = JSON.parse(e.data);
+});
+
+es.addEventListener('category_deleted', (e) => {
+  const { id } = JSON.parse(e.data);
+});
+
+es.addEventListener('performance_added', (e) => {
+  const p = JSON.parse(e.data);
+});
+
+es.addEventListener('performance_updated', (e) => {
+  const p = JSON.parse(e.data);
+});
+
+es.addEventListener('performance_deleted', (e) => {
+  const { id } = JSON.parse(e.data);
+});
+
+es.addEventListener('heartbeat', (e) => {
+  // keep-alive
+});
+
+es.addEventListener('error', (e) => {
+  console.warn('sse error', e);
+});
+```
+
+### Event Catalog
+- `ready` — handshake with `{ eventId, uid, ts }`
+- `initial_snapshot` — minimal snapshot `{ event, categories, performances }`
+- `event_updated` — `{ id, title, date, public, released, updatedAt }`
+- `category_upserted` / `category_deleted`
+- `performance_added` / `performance_updated` / `performance_deleted`
+- `heartbeat` — `{ ts }` every ~25s (configurable via `SSE_HEARTBEAT_MS`)
+
+### Reconnection & Token Refresh
+- If the connection drops, the client should re‑connect.
+- Access tokens are short‑lived; refresh by calling `POST /events/{eventId}/sse-token` and re‑opening the stream with a new `access`.
+- Concurrency is limited per uid+event (see `SSE_MAX_CONNECTIONS_PER_USER`).
+
 # Firebase Phone Authentication API
 
 A production-ready REST API built with Express.js and TypeScript for Firebase phone authentication. This API provides secure phone number verification using Firebase Identity Toolkit with bearer token authentication.
@@ -114,8 +210,27 @@ The Swagger documentation is automatically generated from the code and stays in 
 | `FIREBASE_API_KEY` | Firebase Web API key | Yes |
 | `SESSION_COOKIE_SECRET` | Secret for cookie signing | Yes |
 | `ALLOWED_ORIGINS` | CORS origins (production) | No |
+| `SSE_TOKEN_SECRET` | Secret for signing SSE access tokens (HS256) | Yes |
+| `SSE_TOKEN_TTL_SEC` | TTL for SSE access tokens in seconds (default: 600) | No |
+| `SSE_TOKEN_ISS` | Token issuer string (default: vpa-sse) | No |
+| `SSE_TOKEN_ISSUE_LIMIT_PER_MIN` | Max token issues per uid+event per minute (default: 6) | No |
+| `SSE_MAX_CONNECTIONS_PER_USER` | Max concurrent SSE connections per uid+event (default: 2) | No |
+| `SSE_HEARTBEAT_MS` | Heartbeat interval for SSE clients in ms (default: 25000) | No |
+| `FUNCTIONS_REGION` | Cloud Functions region for deployment (default: us-central1) | No |
 
-### Firebase Setup
+### SSE Token Service configuration
+- `SSE_TOKEN_SECRET`: used to HMAC-sign short-lived SSE access tokens.
+- `SSE_TOKEN_TTL_SEC`: token lifetime in seconds (recommend 600).
+- `SSE_TOKEN_ISS`: issuer value to validate in token payload.
+- `SSE_TOKEN_ISSUE_LIMIT_PER_MIN`: simple per-minute rate limit for token issuance per uid+event.
+
+### SSE Infrastructure notes
+- Cloud Functions runtime is configured with extended timeout and region (see `src/index.ts`).
+- Use `FUNCTIONS_REGION` to change the deployment region.
+- CORS is centralized via `ALLOWED_ORIGINS` and applied globally (see `src/app.ts`).
+- SSE responses set `X-Accel-Buffering: no` and `Cache-Control: no-cache, no-transform` to avoid buffering/compression issues.
+
+## Firebase Setup
 
 1. **Enable Phone Authentication**
    - Firebase Console > Authentication > Sign-in method
@@ -142,6 +257,7 @@ The Swagger documentation is automatically generated from the code and stays in 
 
 **POST** `/auth/phone/start`
 
+{{ ... }}
 Send SMS verification code to phone number.
 
 **Request Body:**

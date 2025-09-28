@@ -74,4 +74,20 @@ export class EventModel {
       throw new AppError(`Failed to list events: ${error}`, 500, "LIST_EVENTS_ERROR");
     }
   }
+
+  async update(
+    eventId: string,
+    data: Partial<Pick<Event, "title" | "date" | "public">>
+  ): Promise<({id: string} & Event) | null> {
+    try {
+      const ref = eventDoc(eventId);
+      const snap = await ref.get();
+      if (!snap.exists) return null;
+      await ref.update({...data, updatedAt: serverTimestamp()});
+      const updated = await ref.get();
+      return {id: ref.id, ...(updated.data() as Event)};
+    } catch (error) {
+      throw new AppError(`Failed to update event: ${error}`, 500, "UPDATE_EVENT_ERROR");
+    }
+  }
 }

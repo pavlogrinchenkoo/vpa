@@ -1,0 +1,15 @@
+.panel { border: none; border-radius: 12px; padding: 16px; background: var(--surface); }
+.empty { color: var(--muted); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.main { min-width: 240px; flex: 1 1 auto; }
+.titleRow { display: flex; align-items: center; gap: 8px; }
+.perfTitle { margin: 0; font-size: 18px; }
+.infoRow { margin-top: 4px; display: flex; gap: 12px; color: var(--muted); font-size: 13px; }
+.info { white-space: nowrap; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.btn { appearance: none; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; padding: 8px 12px; cursor: pointer; font-weight: 500; }
+.btn:hover { background: var(--surface-hover); }
+.btnPrimary { background: #2563eb; border-color: #2563eb; color: white; }
+.btnPrimary:hover { background: #1d4ed8; }
+.btnDanger { background: #ef4444; border-color: #ef4444; color: white; }
+.btnDanger:hover { background: #dc2626; }

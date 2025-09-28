@@ -114,6 +114,54 @@ router.get("/:eventId", authenticateBearer, eventController.details);
 
 /**
  * @swagger
+ * /events/{eventId}:
+ *   patch:
+ *     summary: Partially update event (host-only)
+ *     description: Updates one or more of: title, date, public
+ *     tags: [Events]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               title:
+ *                 type: string
+ *               date:
+ *                 oneOf:
+ *                   - type: string
+ *                   - type: number
+ *                   - type: string
+ *                     format: date-time
+ *               public:
+ *                 type: boolean
+ *     responses:
+ *       200:
+ *         description: Event updated
+ *       400:
+ *         description: Validation error
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Host only
+ *       404:
+ *         description: Event not found
+ *       500:
+ *         description: Internal server error
+ */
+router.patch("/:eventId", authenticateBearer, eventController.patchEvent);
+
+/**
+ * @swagger
  * /events/{eventId}/categories:
  *   post:
  *     summary: Create or update a category (upsert)
@@ -502,6 +550,44 @@ router.post("/:eventId/performances/:performanceId/release", authenticateBearer,
 
 /**
  * @swagger
+ * /events/{eventId}/performances/{performanceId}/unrelease:
+ *   post:
+ *     summary: Unrelease results for performance
+ *     description: Host-only. Sets released=false on the performance (mirror of release).
+ *     tags: [Events, Performances]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Performance un-released
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Performance'
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Host only
+ *       404:
+ *         description: Performance not found
+ *       500:
+ *         description: Internal server error
+ */
+router.post("/:eventId/performances/:performanceId/unrelease", authenticateBearer, performanceController.unrelease);
+
+/**
+ * @swagger
  * /events/{eventId}/performances/{performanceId}/verify-password:
  *   post:
  *     summary: Verify group password and issue short-lived access token
@@ -694,5 +780,85 @@ router.get("/:eventId/performances/:performanceId/scores", optionalAuth, scoreCo
  *         description: Internal server error
  */
 router.post("/:eventId/performances/:performanceId/reset-password", authenticateBearer, performanceController.resetPassword);
+
+/**
+ * @swagger
+ * /events/{eventId}/sse-token:
+ *   post:
+ *     summary: Issue short-lived SSE access token (host-only)
+ *     description: Returns a signed short-lived token bound to the host uid (sub) and eventId (aud) for connecting to the SSE stream.
+ *     tags: [Events, Realtime]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: SSE access token issued
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 access:
+ *                   type: string
+ *                   description: Short-lived signed access token
+ *                 exp:
+ *                   type: integer
+ *                   description: Expiration time (unix seconds)
+ *                 jti:
+ *                   type: string
+ *                   description: Token ID (for potential revocation)
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Host only
+ *       404:
+ *         description: Event not found
+ *       429:
+ *         description: Rate limited
+ *       500:
+ *         description: Internal server error
+ */
+router.post("/:eventId/sse-token", authenticateBearer, eventController.issueSseToken);
+
+/**
+ * @swagger
+ * /events/{eventId}/stream:
+ *   get:
+ *     summary: SSE stream for event updates
+ *     description: Establishes an SSE connection streaming event, categories, and performances updates. Requires short-lived access token in query.
+ *     tags: [Events, Realtime]
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: access
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: Short-lived access token obtained from POST /events/{eventId}/sse-token
+ *     responses:
+ *       200:
+ *         description: SSE stream established
+ *       401:
+ *         description: Invalid/missing access token
+ *       403:
+ *         description: Invalid audience (eventId mismatch)
+ *       404:
+ *         description: Event not found
+ *       429:
+ *         description: Too many concurrent connections
+ *       500:
+ *         description: Internal server error
+ */
+router.get("/:eventId/stream", eventController.eventStream);
 
 export default router;

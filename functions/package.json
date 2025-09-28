@@ -18,7 +18,8 @@
     "test:flow": "tsx scripts/flow.test.ts",
     "test:assert": "tsx scripts/assert.test.ts",
     "lint": "eslint --ext .js,.ts .",
-    "lint:fix": "eslint --ext .js,.ts . --fix"
+    "lint:fix": "eslint --ext .js,.ts . --fix",
+    "smoke:sse": "tsx scripts/sseToken.smoke.ts"
   },
   "engines": {
     "node": "22"

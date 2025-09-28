@@ -3,6 +3,7 @@
 import * as React from "react";
 import styles from "./page.module.scss";
 import Skeleton from "@/components/ui/Skeleton/Skeleton";
+import Button from "@/components/ui/Button";
 
 export type EventSummary = {
   id: string;
@@ -45,7 +46,7 @@ export default function EventsView(props: EventsViewProps) {
       </div>
 
       <div className={styles.actions}>
-        <button className={`${styles.btn} ${styles.btnPrimary}`} onClick={onOpenById}>Open</button>
+        <Button onClick={onOpenById}>Open</Button>
       </div>
 
       <section className={styles.section}>
@@ -67,7 +68,7 @@ export default function EventsView(props: EventsViewProps) {
                   <div className={styles.itemMeta}>{new Date(it.date).toLocaleString()}</div>
                 </div>
                 <div>
-                  <button className={styles.btn} onClick={() => onOpenItem(it.id)}>Open</button>
+                  <Button variant="ghost" onClick={() => onOpenItem(it.id)}>Open</Button>
                 </div>
               </div>
             ))

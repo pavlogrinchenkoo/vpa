@@ -23,6 +23,15 @@
         {"fieldPath": "hostId", "order": "ASCENDING"},
         {"fieldPath": "date", "order": "DESCENDING"}
       ]
+    },
+    {
+      "collectionId": "sse_presence",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath": "uid", "order": "ASCENDING"},
+        {"fieldPath": "eventId", "order": "ASCENDING"},
+        {"fieldPath": "expiresAt", "order": "ASCENDING"}
+      ]
     }
   ],
   "fieldOverrides": []

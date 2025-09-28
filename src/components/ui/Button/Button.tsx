@@ -7,7 +7,7 @@ import styles from "./Button.module.scss";
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
   loading?: boolean;
   fullWidth?: boolean;
-  variant?: "primary" | "ghost" | "link";
+  variant?: "primary" | "ghost" | "link" | "danger";
 };
 
 export default function Button({
@@ -26,6 +26,7 @@ export default function Button({
         fullWidth && styles.full,
         variant === "ghost" && styles.ghost,
         variant === "link" && styles.link,
+        variant === "danger" && styles.danger,
         className
       )}
       disabled={loading || disabled}

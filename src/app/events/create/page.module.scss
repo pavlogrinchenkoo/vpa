@@ -1,3 +1,4 @@
+@use "../../../styles/components/section" as section;
 /* Page layout */
 .page {
   max-width: 1100px;
@@ -20,38 +21,15 @@
 }
 
 /* Sections */
-.section {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  box-shadow: 0 8px 24px rgba(0,0,0,.06);
-  margin-top: 18px;
-  overflow: hidden;
-}
+.section { @include section.card; margin-top: 18px; }
 .sectionDisabled {
   position: relative;
   opacity: 0.8;
 }
-.sectionHeader {
-  padding: 16px 18px;
-  border-bottom: 1px solid var(--border);
-  background: color-mix(in oklab, var(--card) 85%, #e5e7eb);
-}
-.sectionTitle {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--text);
-}
-.sectionNote {
-  margin: 4px 0 0;
-  font-size: 12px;
-  color: var(--muted);
-}
-.sectionBody {
-  position: relative;
-  padding: 28px;
-}
+.sectionHeader { @include section.header; }
+.sectionTitle { @include section.title; }
+.sectionNote { @include section.note; }
+.sectionBody { position: relative; @include section.body(28px); }
 
 /* Disabled overlay */
 .disabledOverlay {

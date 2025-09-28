@@ -145,7 +145,9 @@ export default function CreateEventPage() {
     setCatName(c.name || "");
     setCatColor(c.color || "#2563eb");
     setCatWeightPct(String(Math.round((c.weight || 0) * 100)));
-    setCatJudgeEmail("");
+    // Prefill judge email from local map (preferred) or category payload fallback
+    console.log(c);
+    setCatJudgeEmail(judgeEmailByCategory[c.id] ?? (c as any).judgeEmail ?? "");
   };
 
   const onDeleteCategory = async (id: string, name: string) => {
@@ -173,12 +175,14 @@ export default function CreateEventPage() {
       const pct = Number(catWeightPct);
       if (Number.isNaN(pct) || pct < 0 || pct > 100) throw new Error("Weight must be 0–100");
       const normalized = pct / 100;
+      const email = catJudgeEmail.trim();
+      if (!email) throw new Error("Judge email is required");
       const res = await upsertCategory(eventId, {
         categoryId: editingId || undefined,
         name,
         color: catColor,
         weight: normalized,
-        judgeEmail: catJudgeEmail ? catJudgeEmail.trim() : undefined,
+        judgeEmail: email,
       });
       setCategories((prev) => {
         const idx = prev.findIndex((x) => x.id === res.id);
@@ -307,6 +311,18 @@ export default function CreateEventPage() {
 
   const onFinish = () => {
     if (!eventId) return;
+    // Ensure at least one performance is added
+    if (!performances.length) {
+      toast.error("Add at least one performance.");
+      return;
+    }
+    // Validate total categories weight equals 100%
+    const total = categories.reduce((acc, c) => acc + (typeof c.weight === "number" ? c.weight : 0), 0);
+    const pct = Math.round(total * 100);
+    if (pct !== 100) {
+      toast.error("The total categories weight must be exactly 100%.");
+      return;
+    }
     router.push(`/event/${encodeURIComponent(eventId)}/host`);
   };
 

@@ -1,0 +1,26 @@
+.root {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 18px;
+  border: 1px solid var(--border);
+}
+
+.success {
+  background: var(--success-bg);
+  color: var(--success);
+  border-color: var(--success-ring);
+}
+
+.warning {
+  background: var(--warning-bg);
+  color: var(--warning);
+  border-color: var(--warning-ring);
+}
+
+.muted {
+  background: color-mix(in oklab, var(--card) 90%, #9ca3af);
+  color: #6b7280;
+  border-color: color-mix(in oklab, #9ca3af 40%, var(--border));
+}

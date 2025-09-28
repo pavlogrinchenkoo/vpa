@@ -40,6 +40,7 @@ export type Category = {
   color: string;
   weight: number; // normalized 0..1
   judgeId?: string | null;
+  judgeEmail?: string | null;
   createdAt?: string;
   updatedAt?: string;
 };
@@ -116,4 +117,78 @@ export async function updatePerformance(eventId: string, performanceId: string, 
 
 export async function deletePerformance(eventId: string, performanceId: string): Promise<{ success: boolean }> {
   return request.delete<{ success: boolean }>(`/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}`);
+}
+
+// SSE token
+export type SseTokenResponse = {
+  access: string; // short-lived access token for SSE query param
+  expiresIn: number; // seconds (normalized)
+};
+
+// Short-lived cache and in-flight dedupe to prevent token request floods
+const SSE_TOKEN_TTL_MS = 15000; // 15s to coalesce retries and avoid storms during outages
+const sseTokenCache = new Map<string, { data: SseTokenResponse | null; at: number }>();
+const sseTokenInflight = new Map<string, Promise<SseTokenResponse>>();
+
+type SseTokenWire = { access: string; expiresIn?: number; exp?: number; jti?: string };
+
+export async function requestSseToken(eventId: string): Promise<SseTokenResponse> {
+  const now = Date.now();
+  const key = String(eventId);
+  const cached = sseTokenCache.get(key);
+  if (cached && now - cached.at < SSE_TOKEN_TTL_MS) {
+    if (cached.data) return cached.data;
+    // Negative cache: recent failure — avoid spamming the server
+    throw new Error("SSE token fetch is temporarily blocked due to recent failure");
+  }
+  const inflight = sseTokenInflight.get(key);
+  if (inflight) return inflight;
+
+  const p = (async () => {
+    try {
+      const wire = await request.post<SseTokenWire, undefined>(`/events/${encodeURIComponent(eventId)}/sse-token`);
+      const nowSec = Math.floor(Date.now() / 1000);
+      const expiresIn = typeof wire.expiresIn === "number" && isFinite(wire.expiresIn)
+        ? wire.expiresIn
+        : typeof wire.exp === "number" && isFinite(wire.exp)
+        ? Math.max(1, wire.exp - nowSec)
+        : 600; // default 10 minutes if backend omitted both
+      const normalized: SseTokenResponse = { access: wire.access, expiresIn };
+      sseTokenCache.set(key, { data: normalized, at: Date.now() });
+      return normalized;
+    } catch (e) {
+      // Cache negative result briefly to avoid tight retry loops
+      sseTokenCache.set(key, { data: null, at: Date.now() });
+      throw e;
+    } finally {
+      sseTokenInflight.delete(key);
+    }
+  })();
+
+  sseTokenInflight.set(key, p);
+  return p;
+}
+
+// Performance control
+export async function startPerformance(eventId: string, performanceId: string) {
+  return request.post<Performance, undefined>(`/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/start`);
+}
+
+export async function endPerformance(eventId: string, performanceId: string) {
+  return request.post<Performance, undefined>(`/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/end`);
+}
+
+export async function releasePerformance(eventId: string, performanceId: string) {
+  return request.post<Performance, undefined>(`/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/release`);
+}
+
+export async function unreleasePerformance(eventId: string, performanceId: string) {
+  return request.post<Performance, undefined>(`/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/unrelease`);
+}
+
+// Scores (host-only details or role-aware response; streamed scores are excluded by design)
+export type PerformanceScores = unknown; // to be refined when UI is implemented
+
+export async function getPerformanceScores(eventId: string, performanceId: string): Promise<PerformanceScores> {
+  return request.get<PerformanceScores>(`/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/scores`);
 }

@@ -1,0 +1,4 @@
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; line-height: 18px; border: 1px solid transparent; }
+.pending { background: rgba(107,114,128,0.12); color: #6b7280; border-color: rgba(107,114,128,0.3); }
+.inProgress { background: rgba(59,130,246,0.12); color: #3b82f6; border-color: rgba(59,130,246,0.3); }
+.evaluated { background: rgba(16,185,129,0.12); color: #10b981; border-color: rgba(16,185,129,0.3); }

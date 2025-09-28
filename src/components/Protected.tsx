@@ -1,9 +1,10 @@
 "use client";
 
-import { ReactNode, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { useAuth } from "@/lib/auth";
+import { ReactNode, useEffect, useMemo, useState } from "react";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
+import { getMe } from "@/api/users.request";
 import styles from "./Protected.module.scss";
+import Loader from "@/components/widgets/Loader/Loader";
 
 // Minimal role type used in auth claims
 // Note: Expand when adding more roles
@@ -21,39 +22,41 @@ export default function Protected({
   children: ReactNode;
 }) {
   const router = useRouter();
-  const { user, loading } = useAuth();
+  const pathname = usePathname();
+  const search = useSearchParams();
   const [authorized, setAuthorized] = useState(false);
+
+  const returnTo = useMemo(() => {
+    const qs = search.toString();
+    return qs ? `${pathname}?${qs}` : pathname;
+  }, [pathname, search]);
 
   useEffect(() => {
     let mounted = true;
 
     const check = async () => {
-      // Wait until auth state is known
-      if (loading) return;
-
-      // Redirect unauthenticated users
-      if (!user) {
-        router.replace(redirectTo);
-        return;
-      }
-
       try {
-        // Read custom claims for role and event scope
-        const token = await user.getIdTokenResult();
-        const claims = token.claims || {};
-        const role = claims.role as Role | undefined;
-        const claimEventId = claims.eventId as string | undefined;
-
-        const roleOk = requiredRole ? role === requiredRole : true;
-        const eventOk = eventId ? claimEventId === eventId : true;
-
+        const info = await getMe();
+        if (!info || !info.role) {
+          router.replace(`/login?returnTo=${encodeURIComponent(returnTo)}`);
+          return;
+        }
+        const roleOk = requiredRole ? info.role === requiredRole : true;
+        // Only enforce event scope if backend returned eventId; if it's undefined, don't block access here
+        const eventOk = eventId ? (info.eventId ? info.eventId === eventId : true) : true;
+        console.log(roleOk, eventOk)
+        console.log(info.eventId, eventId)
+        console.log(info.role, requiredRole)
         if (roleOk && eventOk) {
           if (mounted) setAuthorized(true);
         } else {
-          router.replace("/login");
+          console.log("ffffff")
+
+          router.replace(`/login?returnTo=${encodeURIComponent(returnTo)}`);
         }
       } catch {
-        router.replace("/login");
+
+        router.replace(`/login?returnTo=${encodeURIComponent(returnTo)}`);
       }
     };
 
@@ -61,12 +64,12 @@ export default function Protected({
     return () => {
       mounted = false;
     };
-  }, [user, loading, requiredRole, eventId, redirectTo, router]);
+  }, [requiredRole, eventId, redirectTo, router, returnTo]);
 
   if (!authorized) {
     return (
       <div className={styles.center}>
-        <p className={styles.muted}>Checking access…</p>
+        <Loader text="Checking access" />
       </div>
     );
   }

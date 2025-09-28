@@ -31,14 +31,15 @@ function RoleCard({
   onSelect: (r: DefaultRole) => void;
 }) {
   return (
-    <button
+    <Button
       type="button"
+      variant="link"
       className={`${styles.card} ${selected ? styles.selected : ""}`}
       onClick={() => onSelect(role)}
     >
       <h4 className={styles.title}>{title}</h4>
       <p className={styles.desc}>{description}</p>
-    </button>
+    </Button>
   );
 }
 

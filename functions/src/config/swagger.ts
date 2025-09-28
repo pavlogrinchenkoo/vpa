@@ -356,6 +356,149 @@ const options: swaggerJsdoc.Options = {
           type: "array",
           items: {$ref: "#/components/schemas/Performance"},
         },
+        // --- SSE Schemas ---
+        SseReady: {
+          type: "object",
+          properties: {
+            event: {type: "string", enum: ["ready"]},
+            data: {
+              type: "object",
+              properties: {
+                eventId: {type: "string"},
+                uid: {type: "string"},
+                ts: {type: "integer", description: "epoch ms"},
+              },
+            },
+          },
+        },
+        SseHeartbeat: {
+          type: "object",
+          properties: {
+            event: {type: "string", enum: ["heartbeat"]},
+            data: {
+              type: "object",
+              properties: {
+                ts: {type: "integer", description: "epoch ms"},
+              },
+            },
+          },
+        },
+        SseInitialSnapshot: {
+          type: "object",
+          properties: {
+            event: {type: "string", enum: ["initial_snapshot"]},
+            data: {
+              type: "object",
+              properties: {
+                event: {
+                  type: "object",
+                  properties: {
+                    id: {type: "string"},
+                    title: {type: "string"},
+                    date: {oneOf: [{type: "string", format: "date-time"}, {type: "null"}]},
+                    public: {type: "boolean"},
+                    released: {type: "boolean"},
+                    updatedAt: {oneOf: [{type: "integer"}, {type: "null"}]},
+                  },
+                },
+                categories: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      id: {type: "string"},
+                      name: {type: "string"},
+                      order: {oneOf: [{type: "integer"}, {type: "null"}]},
+                      judgeId: {oneOf: [{type: "string"}, {type: "null"}]},
+                      updatedAt: {oneOf: [{type: "integer"}, {type: "null"}]},
+                    },
+                  },
+                },
+                performances: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      id: {type: "string"},
+                      title: {oneOf: [{type: "string"}, {type: "null"}]},
+                      categoryId: {oneOf: [{type: "string"}, {type: "null"}]},
+                      order: {oneOf: [{type: "integer"}, {type: "null"}]},
+                      released: {type: "boolean"},
+                      updatedAt: {oneOf: [{type: "integer"}, {type: "null"}]},
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        SseEventUpdated: {
+          type: "object",
+          properties: {
+            event: {type: "string", enum: ["event_updated"]},
+            data: {
+              type: "object",
+              properties: {
+                id: {type: "string"},
+                title: {type: "string"},
+                date: {oneOf: [{type: "string", format: "date-time"}, {type: "null"}]},
+                public: {type: "boolean"},
+                released: {type: "boolean"},
+                updatedAt: {oneOf: [{type: "integer"}, {type: "null"}]},
+              },
+            },
+          },
+        },
+        SseCategoryUpserted: {
+          type: "object",
+          properties: {
+            event: {type: "string", enum: ["category_upserted"]},
+            data: {
+              type: "object",
+              properties: {
+                id: {type: "string"},
+                name: {type: "string"},
+                order: {oneOf: [{type: "integer"}, {type: "null"}]},
+                judgeId: {oneOf: [{type: "string"}, {type: "null"}]},
+                updatedAt: {oneOf: [{type: "integer"}, {type: "null"}]},
+              },
+            },
+          },
+        },
+        SseCategoryDeleted: {
+          type: "object",
+          properties: {
+            event: {type: "string", enum: ["category_deleted"]},
+            data: {
+              type: "object",
+              properties: {id: {type: "string"}},
+            },
+          },
+        },
+        SsePerformanceUpserted: {
+          type: "object",
+          properties: {
+            event: {type: "string", enum: ["performance_added", "performance_updated"]},
+            data: {
+              type: "object",
+              properties: {
+                id: {type: "string"},
+                title: {oneOf: [{type: "string"}, {type: "null"}]},
+                categoryId: {oneOf: [{type: "string"}, {type: "null"}]},
+                order: {oneOf: [{type: "integer"}, {type: "null"}]},
+                released: {type: "boolean"},
+                updatedAt: {oneOf: [{type: "integer"}, {type: "null"}]},
+              },
+            },
+          },
+        },
+        SsePerformanceDeleted: {
+          type: "object",
+          properties: {
+            event: {type: "string", enum: ["performance_deleted"]},
+            data: {type: "object", properties: {id: {type: "string"}}},
+          },
+        },
         // Verify Password
         VerifyPasswordRequest: {
           type: "object",

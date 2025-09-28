@@ -55,7 +55,8 @@ export class CategoryController {
         res.status(200).json(updated);
       } else {
         const created = await this.model.create(eventId, payload);
-        res.status(201).json(created);
+        // Echo judgeEmail in response for convenience (used by UI)
+        res.status(201).json({...created, judgeEmail: judgeEmail ?? null});
       }
     },
     createValidationOptions(

@@ -1,5 +1,102 @@
-.page { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
-.header { margin-bottom: 16px; }
-.title { margin: 0 0 8px 0; font-size: 28px; }
-.subtitle { margin: 0; color: var(--muted); font-size: 14px; }
-.placeholderBox { padding: 16px; border: 1px dashed var(--border); border-radius: 10px; color: var(--muted); }
+@use "../../../../styles/components/section" as section;
+/* Page shell */
+.page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 28px 20px 40px;
+}
+
+/* Header */
+.header { margin-bottom: 18px; }
+
+.headerRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.title {
+  margin: 0 0 6px;
+  font-size: 28px;
+  color: var(--text);
+}
+
+.metaRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.metaItem { white-space: nowrap; }
+
+.countdown {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* Badges */
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 18px;
+  border: 1px solid var(--border);
+}
+
+.badgeGray {
+  background: color-mix(in oklab, var(--card) 90%, #9ca3af);
+  color: #6b7280;
+  border-color: color-mix(in oklab, #9ca3af 40%, var(--border));
+}
+
+/* green (#10b981) */
+.badgeGreen {
+  background: color-mix(in oklab, var(--card) 88%, #10b981);
+  color: #065f46;
+  border-color: color-mix(in oklab, #10b981 45%, var(--border));
+}
+
+/* yellow (#f59e0b) */
+.badgeYellow {
+  background: color-mix(in oklab, var(--card) 88%, #f59e0b);
+  color: #7c4a0a;
+  border-color: color-mix(in oklab, #f59e0b 45%, var(--border));
+}
+
+/* Header actions (uses our Button component so only spacing here) */
+.headerActions { display: flex; align-items: center; gap: 8px; }
+
+/* Sections (card style) */
+.section { @include section.card; margin: 18px 0; }
+
+.sectionHeader { @include section.header; }
+
+.sectionTitle { @include section.title; }
+
+.sectionNote { @include section.note; }
+
+.sectionBody { @include section.body(18px); }
+
+/* Placeholders & feedback */
+.placeholderBox {
+  padding: 16px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--muted);
+}
+
+.alertError {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in oklab, var(--danger) 45%, var(--border));
+  background: color-mix(in oklab, var(--danger) 8%, var(--card));
+  color: color-mix(in oklab, var(--danger) 80%, #000);
+  font-size: 14px;
+}

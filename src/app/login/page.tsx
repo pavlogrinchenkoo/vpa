@@ -8,6 +8,7 @@ import LoginView from "./LoginView";
 
 export default function LoginPage() {
   const router = useRouter();
+  const [returnTo, setReturnTo] = React.useState<string | null>(null);
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
@@ -21,13 +22,24 @@ export default function LoginPage() {
       const auth = await signIn(email, password);
       console.log(auth.uid)
       const user = await getUserById(auth.uid);
-      router.replace(user ? "/" : "/select-role");
+      router.replace(returnTo || (user ? "/" : "/select-role"));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Login failed");
     } finally {
       setSubmitting(false);
     }
   };
+
+  React.useEffect(() => {
+    try {
+      if (typeof window !== "undefined") {
+        const sp = new URLSearchParams(window.location.search);
+        setReturnTo(sp.get("returnTo"));
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
 
   return (
     <LoginView

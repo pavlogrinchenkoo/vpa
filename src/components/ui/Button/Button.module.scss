@@ -34,3 +34,12 @@
   padding: 0;
   box-shadow: none;
 }
+
+.danger {
+  background: var(--danger);
+  color: #fff;
+  border-color: var(--danger);
+  box-shadow: 0 6px 20px color-mix(in oklab, var(--danger) 35%, transparent);
+
+  &:hover { background: color-mix(in oklab, var(--danger) 90%, #dc2626); }
+}

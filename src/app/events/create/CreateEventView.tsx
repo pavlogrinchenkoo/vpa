@@ -4,6 +4,8 @@ import * as React from "react";
 import styles from "./page.module.scss";
 import type {Category, Performance} from "@/api/events.request";
 import Skeleton from "@/components/ui/Skeleton/Skeleton";
+import Button from "@/components/ui/Button";
+import Loader from "@/components/widgets/Loader/Loader";
 
 export type CreateEventViewProps = {
   // global
@@ -69,9 +71,7 @@ export type CreateEventViewProps = {
 export default function CreateEventView(props: CreateEventViewProps) {
   if (props.loading) {
     return (
-      <div className={styles.loadingWrap}>
-        <div className={styles.loadingText}>Checking access…</div>
-      </div>
+      <Loader text="Checking access"/>
     );
   }
 
@@ -133,9 +133,9 @@ export default function CreateEventView(props: CreateEventViewProps) {
               <div className={styles.success} role="status" aria-live="polite">{props.success}</div>
             )}
             <div className={styles.actions}>
-              <button type="submit" className={`${styles.btn} ${styles.btnPrimary}`} disabled={props.submitting}>
+              <Button type="submit" disabled={props.submitting}>
                 {props.submitting ? "Creating…" : props.eventId ? "Created" : "Create event"}
-              </button>
+              </Button>
             </div>
           </form>
         </div>
@@ -181,10 +181,8 @@ export default function CreateEventView(props: CreateEventViewProps) {
                       <div className={styles.listColSmall}>{Math.round((c.weight || 0) * 100)}</div>
                       <div className={styles.listColJudge}>{props.judgeEmailByCategory[c.id] || c.judgeId || "—"}</div>
                       <div className={styles.listColActions}>
-                        <button className={styles.btn} onClick={() => props.onEditCategory(c)}>Edit</button>
-                        <button className={styles.btn}
-                                onClick={() => props.onDeleteCategory(c.id, c.name || "category")}>Delete
-                        </button>
+                        <Button variant="ghost" onClick={() => props.onEditCategory(c)}>Edit</Button>
+                        <Button variant="danger" onClick={() => props.onDeleteCategory(c.id, c.name || "category")}>Delete</Button>
                       </div>
                     </div>
                   ))
@@ -209,20 +207,20 @@ export default function CreateEventView(props: CreateEventViewProps) {
                            value={props.catWeightPct} onChange={(e) => props.onCatWeight(e.target.value)}/>
                   </div>
                   <div className={styles.field}>
-                    <label className={styles.label} htmlFor="catJudge">Judge email (optional)</label>
+                    <label className={styles.label} htmlFor="catJudge">Judge email</label>
                     <input id="catJudge" type="email" className={styles.input} value={props.catJudgeEmail}
                            onChange={(e) => props.onCatJudgeEmail(e.target.value)}/>
                   </div>
                 </div>
                 {props.catError && <div className={styles.error}>{props.catError}</div>}
                 <div className={styles.actions}>
-                  <button type="submit" className={`${styles.btn} ${styles.btnPrimary}`} disabled={props.catSubmitting}>
+                  <Button type="submit" disabled={props.catSubmitting} variant="primary">
                     {props.editingId ? (props.catSubmitting ? "Saving…" : "Save") : (props.catSubmitting ? "Adding…" : "Add category")}
-                  </button>
+                  </Button>
                   {props.editingId && (
-                    <button type="button" className={styles.btn} onClick={props.onCancelCategoryEdit}>
+                    <Button type="button" variant="ghost" onClick={props.onCancelCategoryEdit}>
                       Cancel
-                    </button>
+                    </Button>
                   )}
                 </div>
               </form>
@@ -271,10 +269,8 @@ export default function CreateEventView(props: CreateEventViewProps) {
                       <div className={styles.listColSmall}>{p.videoStartTs ?? "—"}</div>
                       <div className={styles.listColJudge} title={p.videoUrl || undefined}>{p.videoUrl || "—"}</div>
                       <div className={styles.listColActions}>
-                        <button className={styles.btn} onClick={() => props.onEditPerformance(p)}>Edit</button>
-                        <button className={styles.btn}
-                                onClick={() => props.onDeletePerformance(p.id, p.name || "performance")}>Delete
-                        </button>
+                        <Button variant="ghost" onClick={() => props.onEditPerformance(p)}>Edit</Button>
+                        <Button variant="danger" onClick={() => props.onDeletePerformance(p.id, p.name || "performance")}>Delete</Button>
                       </div>
                     </div>
                   ))
@@ -308,14 +304,13 @@ export default function CreateEventView(props: CreateEventViewProps) {
                 </div>
                 {props.perfError && <div className={styles.error}>{props.perfError}</div>}
                 <div className={styles.actions}>
-                  <button type="submit" className={`${styles.btn} ${styles.btnPrimary}`}
-                          disabled={props.perfSubmitting}>
+                  <Button type="submit" disabled={props.perfSubmitting}>
                     {props.perfEditingId ? (props.perfSubmitting ? "Saving…" : "Save") : (props.perfSubmitting ? "Adding…" : "Add performance")}
-                  </button>
+                  </Button>
                   {props.perfEditingId && (
-                    <button type="button" className={styles.btn} onClick={props.onCancelPerformanceEdit}>
+                    <Button type="button" variant="ghost" onClick={props.onCancelPerformanceEdit}>
                       Cancel
-                    </button>
+                    </Button>
                   )}
                 </div>
               </form>
@@ -336,9 +331,9 @@ export default function CreateEventView(props: CreateEventViewProps) {
               <div className={styles.error} role="alert" aria-live="assertive">{props.finishDisabledReason}</div>
             )}
             <div className={styles.actions}>
-              <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={props.onFinish} disabled={!props.canFinish}>
+              <Button type="button" onClick={props.onFinish} disabled={!props.canFinish}>
                 Continue to host dashboard
-              </button>
+              </Button>
             </div>
           </div>
         </section>

@@ -136,7 +136,8 @@ async function coreRequest<TResp = unknown, TBody = unknown>(opts: RequestOption
       const at2 = readCookie(ACCESS_COOKIE);
       if (at2) retryHeaders["Authorization"] = `Bearer ${at2}`;
       resp = await fetch(url, { ...init, headers: retryHeaders });
-    } catch {
+    } catch (e){
+      console.log(`catch ${e}`)
       await router.replace("/login");
     }
   }

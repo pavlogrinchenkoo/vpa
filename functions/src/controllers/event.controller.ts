@@ -1,13 +1,20 @@
 import type {Request, Response} from "express";
 import admin from "firebase-admin";
 import {z} from "zod";
-import {withErrorHandling, createValidationOptions} from "../utils/controller-wrapper.js";
+import {withErrorHandling, createValidationOptions, createSimpleOptions} from "../utils/controller-wrapper.js";
 import {AppError} from "../utils/errors.js";
 import {EventModel} from "../models/events.js";
 import {CategoryModel} from "../models/categories.js";
 import {PerformanceModel} from "../models/performances.js";
 import {getAuth} from "../config/firebase.js";
+import {signSseAccess, checkAndIncrementIssueRate, verifySseAccess, isRevoked} from "../services/sseToken.service.js";
 import type {Category, Performance} from "../types/event.js";
+import {setSseHeaders, writeEvent, startHeartbeat} from "../utils/sse.js";
+import {eventDoc, categoriesCol, performancesCol} from "../utils/firestore.js";
+import {SSE_HEARTBEAT_MS, SSE_MAX_CONNECTIONS_PER_USER, SSE_PRESENCE_TTL_SEC} from "../config/sse.js";
+import {assertHost} from "../utils/assert.js";
+import {db} from "../app.js";
+import {FIREBASE_COLLECTIONS} from "../constants/firebase.js";
 
 const createEventSchema = z.object({
   title: z.string().min(1).max(200),
@@ -19,6 +26,8 @@ export class EventController {
   private eventModel = new EventModel();
   private categoryModel = new CategoryModel();
   private performanceModel = new PerformanceModel();
+  // In-memory connection counters: key = `${uid}:${eventId}` -> count
+  private static connectionJtis = new Map<string, Set<string>>();
 
   createEvent = withErrorHandling(
     async (req: Request, res: Response): Promise<void> => {
@@ -114,12 +123,18 @@ export class EventController {
         judge: c.judgeId ? judgeMap.get(c.judgeId) || {uid: c.judgeId} : null,
       }));
 
+      const eventNormalized = {
+        ...ev,
+        // Convert Firestore Timestamp -> ISO for client
+        date: (ev.date as admin.firestore.Timestamp | undefined)?.toDate?.()?.toISOString?.() ?? null,
+      } as typeof ev & {date: string | null};
+
       const details = {
-        event: ev,
+        event: eventNormalized,
         categories,
         performances: perfs,
       } as {
-        event: typeof ev;
+        event: typeof eventNormalized;
         categories: Array<Category & {id: string; judge?: {uid: string; email?: string | null; displayName?: string | null} | null}>;
         performances: Array<Performance & {id: string}>;
       };
@@ -133,6 +148,408 @@ export class EventController {
       "GET_EVENT_DETAILS_ERROR"
     )
   );
+
+  // Issue a short-lived SSE access token (host-only)
+  issueSseToken = withErrorHandling(
+    async (req: Request, res: Response): Promise<void> => {
+      const {eventId} = req.params as {eventId: string};
+      if (!eventId) throw new AppError("Missing eventId", 400, "VALIDATION_ERROR");
+      if (!req.user?.uid) throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
+
+      const ev = await this.eventModel.get(eventId);
+      if (!ev) throw new AppError("Event not found", 404, "EVENT_NOT_FOUND");
+      if (ev.hostId !== req.user.uid) throw new AppError("Forbidden", 403, "FORBIDDEN");
+
+      // Rate limit token issuance per uid+event (per-minute bucket)
+      const rate = await checkAndIncrementIssueRate(req.user.uid, eventId);
+      if (!rate.allowed) {
+        throw new AppError("Too many token requests. Please try again later.", 429, "RATE_LIMIT_ERROR");
+      }
+
+      // Sign short-lived SSE access token bound to uid (sub) and eventId (aud)
+      const {token, payload} = signSseAccess(req.user.uid, eventId);
+      res.status(200).json({access: token, exp: payload.exp, jti: payload.jti});
+    },
+    createSimpleOptions(
+      "EventController.issueSseToken",
+      "Failed to issue SSE token",
+      "ISSUE_SSE_TOKEN_ERROR"
+    )
+  );
+
+  // PATCH /events/:eventId — host-only, partial update of title, date, public
+  patchEvent = withErrorHandling(
+    async (req: Request, res: Response): Promise<void> => {
+      const {eventId} = req.params as {eventId: string};
+      if (!eventId) throw new AppError("Missing eventId", 400, "VALIDATION_ERROR");
+      if (!req.user?.uid) throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
+      await assertHost(eventId, req.user.uid);
+
+      const patchSchema = z.object({
+        title: z.string().min(1).max(200).optional(),
+        date: z.union([z.string(), z.number(), z.date()]).optional(),
+        public: z.boolean().optional(),
+      });
+      const body = patchSchema.parse(req.body || {});
+      if (!("title" in body) && !("date" in body) && !("public" in body)) {
+        throw new AppError("No updatable fields provided", 400, "VALIDATION_ERROR");
+      }
+
+      const updatePayload: Partial<{title: string; date: admin.firestore.Timestamp; public: boolean}> = {};
+      if (typeof body.title === "string") updatePayload.title = body.title;
+      if (typeof body.public === "boolean") updatePayload.public = body.public;
+      if (body.date !== undefined) {
+        let d: Date;
+        if (body.date instanceof Date) d = body.date;
+        else if (typeof body.date === "string" || typeof body.date === "number") d = new Date(body.date);
+        else throw new AppError("Invalid date format", 400, "VALIDATION_ERROR");
+        if (isNaN(d.getTime())) throw new AppError("Invalid date value", 400, "VALIDATION_ERROR");
+        updatePayload.date = admin.firestore.Timestamp.fromDate(d);
+      }
+
+      const updated = await this.eventModel.update(eventId, updatePayload);
+      if (!updated) throw new AppError("Event not found", 404, "EVENT_NOT_FOUND");
+      res.status(200).json(updated);
+    },
+    createValidationOptions(
+      undefined,
+      "EventController.patchEvent",
+      "Failed to update event",
+      "UPDATE_EVENT_ERROR"
+    )
+  );
+
+  // SSE stream for event updates
+  eventStream = async (req: Request, res: Response): Promise<void> => {
+    const {eventId} = req.params as {eventId: string};
+    const access = (req.query?.access as string | undefined) || "";
+    if (!eventId) {
+      res.status(400).json({error: "Missing eventId"});
+      return;
+    }
+    if (!access) {
+      res.status(401).json({error: "Missing access token"});
+      return;
+    }
+
+    // Validate query token
+    const payload = verifySseAccess(access);
+    if (!payload) {
+      res.status(401).json({error: "Invalid or expired access token"});
+      return;
+    }
+    if (payload.aud !== eventId) {
+      res.status(403).json({error: "Invalid audience"});
+      return;
+    }
+    if (await isRevoked(payload.jti)) {
+      res.status(401).json({error: "Token revoked"});
+      return;
+    }
+    const uid = payload.sub;
+    const jti = payload.jti;
+
+    // Per-user per-event connection limit (best-effort, in-memory) based on distinct JTIs
+    const key = `${uid}:${eventId}`;
+    const set = EventController.connectionJtis.get(key) ?? new Set<string>();
+    // If same JTI reconnects (reload), allow replacing without counting as new connection.
+    // If new JTI and we're at limit, evict an arbitrary existing one to allow replacement (best-effort).
+    if (!set.has(jti) && set.size >= SSE_MAX_CONNECTIONS_PER_USER) {
+      const iter = set.values();
+      const first = iter.next().value as string | undefined;
+      if (first) set.delete(first);
+    }
+    set.add(jti);
+    EventController.connectionJtis.set(key, set);
+
+    // Cross-instance presence enforcement via Firestore (best-effort)
+    const presenceCol = db.instance.collection(FIREBASE_COLLECTIONS.SSE_PRESENCE);
+    // Use JTI as part of presence doc id to de-duplicate reloads with the same token
+    const presenceDocId = `${uid}_${eventId}_${jti}`;
+    const nowTs = admin.firestore.Timestamp.now();
+    // Presence expires shortly unless refreshed by server-side interval
+    const expTs = admin.firestore.Timestamp.fromMillis(Date.now() + SSE_PRESENCE_TTL_SEC * 1000);
+
+    try {
+      const ok = await db.instance.runTransaction(async (tx) => {
+        const activeQuery = presenceCol
+          .where("uid", "==", uid)
+          .where("eventId", "==", eventId)
+          .where("expiresAt", ">", nowTs);
+        const snap = await tx.get(activeQuery);
+        // Exclude same-JTI presence (reload with the same token)
+        const otherActive = snap.docs.filter((d) => (d.data() as {jti?: string}).jti !== jti);
+        if (otherActive.length >= SSE_MAX_CONNECTIONS_PER_USER) {
+          // Evict one old presence doc (best-effort replacement on reload)
+          const toRemove = otherActive[0]?.ref;
+          if (toRemove) tx.delete(toRemove);
+        }
+        const ref = presenceCol.doc(presenceDocId);
+        tx.set(ref, {
+          uid,
+          eventId,
+          jti,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          expiresAt: expTs,
+        }, {merge: true});
+        return true;
+      });
+      if (!ok) {
+        // Rollback in-memory JTI registration and reject
+        try {
+          const s = EventController.connectionJtis.get(key);
+          if (s) {
+            s.delete(jti);
+            if (s.size === 0) EventController.connectionJtis.delete(key);
+            else EventController.connectionJtis.set(key, s);
+          }
+        } catch { /* ignore */ }
+        res.status(429).json({error: "Too many concurrent connections (global)"});
+        return;
+      }
+    } catch {
+      // On transaction failure, proceed but without global enforcement
+    }
+
+    // Setup SSE
+    setSseHeaders(res);
+    // Send a welcome event with minimal info
+    writeEvent(res, {event: "ready", data: {eventId, uid, ts: Date.now()}});
+
+    // Heartbeat
+    const heartbeat = startHeartbeat(res, SSE_HEARTBEAT_MS);
+    // Periodically refresh presence document expiry so that re-connects are allowed after reloads
+    let presenceRefresh: ReturnType<typeof setInterval> | undefined;
+    try {
+      presenceRefresh = setInterval(async () => {
+        try {
+          const newExp = admin.firestore.Timestamp.fromMillis(Date.now() + SSE_PRESENCE_TTL_SEC * 1000);
+          await db.instance.collection(FIREBASE_COLLECTIONS.SSE_PRESENCE).doc(presenceDocId).set({
+            expiresAt: newExp,
+          }, {merge: true});
+        } catch {
+          // ignore refresh errors
+        }
+      }, Math.max(5000, Math.min(SSE_HEARTBEAT_MS, SSE_PRESENCE_TTL_SEC * 1000 - 1000)));
+    } catch {
+      // ignore inability to schedule refresh
+    }
+
+    // Firestore references
+    const evRef = eventDoc(eventId);
+    const catsRef = categoriesCol(eventId);
+    const perfsRef = performancesCol(eventId);
+
+    // Initial snapshot (full models aligned with REST /events/:eventId)
+    try {
+      const [evSnap, catsSnap, perfsSnap] = await Promise.all([
+        evRef.get(),
+        catsRef.get(),
+        perfsRef.get(),
+      ]);
+      if (!evSnap.exists) {
+        writeEvent(res, {event: "error", data: {code: "EVENT_NOT_FOUND"}});
+        res.end();
+        cleanup();
+        return;
+      }
+      const evData = evSnap.data() as any;
+
+      // Resolve judges for categories (same as REST details)
+      const judgeIds = Array.from(new Set(catsSnap.docs.map((d) => (d.data() as any).judgeId).filter((v: any) => !!v)));
+      const judgeMap = new Map<string, {uid: string; email?: string | null; displayName?: string | null}>();
+      await Promise.all(judgeIds.map(async (uid: string) => {
+        try {
+          const u = await getAuth().getUser(uid);
+          judgeMap.set(uid, {uid, email: u.email, displayName: u.displayName});
+        } catch {
+          judgeMap.set(uid, {uid});
+        }
+      }));
+
+      const initial = {
+        event: {
+          id: evSnap.id,
+          title: evData.title,
+          // Convert Firestore Timestamp to ISO string for SSE
+          date: (evData.date as admin.firestore.Timestamp | undefined)?.toDate?.()?.toISOString?.() ?? null,
+          public: evData.public,
+          hostId: evData.hostId,
+          released: evData.released,
+          createdAt: evData.createdAt,
+          updatedAt: evData.updatedAt,
+        },
+        categories: catsSnap.docs.map((d) => {
+          const c = d.data() as any;
+          return {
+            id: d.id,
+            name: c.name,
+            color: c.color,
+            weight: c.weight,
+            judgeId: c.judgeId ?? null,
+            createdAt: c.createdAt,
+            updatedAt: c.updatedAt,
+            judge: c.judgeId ? (judgeMap.get(c.judgeId) || {uid: c.judgeId}) : null,
+            judgeEmail: c.judgeId ? (judgeMap.get(c.judgeId)?.email ?? null) : null,
+          };
+        }),
+        performances: perfsSnap.docs.map((d) => {
+          const p = d.data() as any;
+          return {
+            id: d.id,
+            name: p.name ?? p.title ?? null,
+            status: p.status,
+            groupPasswordHash: p.groupPasswordHash,
+            videoUrl: p.videoUrl ?? null,
+            videoStartTs: p.videoStartTs ?? null,
+            startedAt: p.startedAt ?? null,
+            evaluatedAt: p.evaluatedAt ?? null,
+            released: !!p.released,
+            createdAt: p.createdAt,
+            updatedAt: p.updatedAt,
+            categoryId: p.categoryId ?? null,
+            order: p.order ?? null,
+          };
+        }),
+      };
+      writeEvent(res, {event: "initial_snapshot", data: initial});
+    } catch (e) {
+      writeEvent(res, {event: "error", data: {code: "INITIAL_SNAPSHOT_ERROR"}});
+      res.end();
+      cleanup();
+      return;
+    }
+
+    // Listeners
+    const unsubscribers: Array<() => void> = [];
+    try {
+      // Event document updates (full model)
+      const unEv = evRef.onSnapshot((snap) => {
+        if (!snap.exists) return;
+        const d = snap.data() as any;
+        writeEvent(res, {
+          event: "event_updated",
+          data: {
+            id: snap.id,
+            title: d.title,
+            // Convert Firestore Timestamp to ISO string for SSE
+            date: (d.date as admin.firestore.Timestamp | undefined)?.toDate?.()?.toISOString?.() ?? null,
+            public: d.public,
+            hostId: d.hostId,
+            released: d.released,
+            createdAt: d.createdAt,
+            updatedAt: d.updatedAt,
+          },
+        });
+      });
+      unsubscribers.push(unEv);
+
+      // Categories changes (full model + judge)
+      const unCats = catsRef.onSnapshot(async (qs) => {
+        const changeJudgeIds = Array.from(new Set(qs.docChanges().map((ch) => (ch.doc.data() as any).judgeId).filter((v: any) => !!v)));
+        const jm = new Map<string, {uid: string; email?: string | null; displayName?: string | null}>();
+        await Promise.all(changeJudgeIds.map(async (uid: string) => {
+          try {
+            const u = await getAuth().getUser(uid);
+            jm.set(uid, {uid, email: u.email, displayName: u.displayName});
+          } catch {
+            jm.set(uid, {uid});
+          }
+        }));
+        qs.docChanges().forEach((ch) => {
+          const c = ch.doc.data() as any;
+          if (ch.type === "removed") {
+            writeEvent(res, {event: "category_deleted", data: {id: ch.doc.id}});
+            return;
+          }
+          writeEvent(res, {
+            event: "category_upserted",
+            data: {
+              id: ch.doc.id,
+              name: c.name,
+              color: c.color,
+              weight: c.weight,
+              judgeId: c.judgeId ?? null,
+              createdAt: c.createdAt,
+              updatedAt: c.updatedAt,
+              judge: c.judgeId ? (jm.get(c.judgeId) || {uid: c.judgeId}) : null,
+              judgeEmail: c.judgeId ? (jm.get(c.judgeId)?.email ?? null) : null,
+            },
+          });
+        });
+      });
+      unsubscribers.push(unCats);
+
+      // Performances changes (full model)
+      const unPerfs = perfsRef.onSnapshot((qs) => {
+        qs.docChanges().forEach((ch) => {
+          const p = ch.doc.data() as any;
+          if (ch.type === "removed") {
+            writeEvent(res, {event: "performance_deleted", data: {id: ch.doc.id}});
+            return;
+          }
+          const evt = ch.type === "added" ? "performance_added" : "performance_updated";
+          writeEvent(res, {
+            event: evt,
+            data: {
+              id: ch.doc.id,
+              name: p.name ?? p.title ?? null,
+              status: p.status,
+              groupPasswordHash: p.groupPasswordHash,
+              videoUrl: p.videoUrl ?? null,
+              videoStartTs: p.videoStartTs ?? null,
+              startedAt: p.startedAt ?? null,
+              evaluatedAt: p.evaluatedAt ?? null,
+              released: !!p.released,
+              createdAt: p.createdAt,
+              updatedAt: p.updatedAt,
+              categoryId: p.categoryId ?? null,
+              order: p.order ?? null,
+            },
+          });
+        });
+      });
+      unsubscribers.push(unPerfs);
+    } catch {
+      writeEvent(res, {event: "error", data: {code: "SUBSCRIBE_ERROR"}});
+      res.end();
+      cleanup();
+      return;
+    }
+
+    // Cleanup on close/aborted
+    const onClose = async () => {
+      try {
+        unsubscribers.forEach((u) => u());
+      } catch { /* ignore */ }
+      try {
+        clearInterval(heartbeat);
+      } catch { /* ignore */ }
+      if (presenceRefresh) {
+        try {
+          clearInterval(presenceRefresh);
+        } catch { /* ignore */ }
+      }
+      // Delete presence doc
+      try {
+        await db.instance.collection(FIREBASE_COLLECTIONS.SSE_PRESENCE).doc(presenceDocId).delete();
+      } catch { /* ignore */ }
+      cleanup();
+    };
+    req.on("close", onClose);
+    req.on("aborted", onClose);
+
+    function cleanup() {
+      try {
+        const s = EventController.connectionJtis.get(key);
+        if (s) {
+          s.delete(jti);
+          if (s.size === 0) EventController.connectionJtis.delete(key);
+          else EventController.connectionJtis.set(key, s);
+        }
+      } catch { /* ignore */ }
+    }
+  };
 }
 
 export const eventController = new EventController();

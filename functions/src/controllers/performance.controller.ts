@@ -170,6 +170,27 @@ export class PerformanceController {
     )
   );
 
+  unrelease = withErrorHandling(
+    async (req: Request, res: Response): Promise<void> => {
+      const {eventId, performanceId} = req.params as {eventId: string; performanceId: string};
+      if (!req.user?.uid) throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
+      await assertHost(eventId, req.user.uid);
+
+      const perf = await this.model.get(eventId, performanceId);
+      if (!perf) throw new AppError("Performance not found", 404, "PERFORMANCE_NOT_FOUND");
+
+      const updated = await this.model.update(eventId, performanceId, {released: false});
+      if (!updated) throw new AppError("Failed to unrelease performance", 500, "UNRELEASE_PERFORMANCE_ERROR");
+      res.status(200).json(updated);
+    },
+    createValidationOptions(
+      undefined,
+      "PerformanceController.unrelease",
+      "Failed to unrelease performance",
+      "UNRELEASE_PERFORMANCE_ERROR"
+    )
+  );
+
   resetPassword = withErrorHandling(
     async (req: Request, res: Response): Promise<void> => {
       const {eventId, performanceId} = req.params as {eventId: string; performanceId: string};

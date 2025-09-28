@@ -8,6 +8,16 @@
   --ring: rgba(37, 99, 235, 0.35);
   --border: #e5e7eb;
   --danger: #ef4444;
+  /* Surfaces */
+  --surface: var(--card);
+  --surface-hover: #f3f4f6;
+  /* Semantic states */
+  --success: #10b981;
+  --success-bg: rgba(16, 185, 129, 0.12);
+  --success-ring: rgba(16, 185, 129, 0.3);
+  --warning: #f59e0b;
+  --warning-bg: rgba(245, 158, 11, 0.12);
+  --warning-ring: rgba(245, 158, 11, 0.3);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -18,6 +28,8 @@
     --text: #f8fafc;
     --border: #374151;
     --ring: rgba(37, 99, 235, 0.45);
+    --surface: var(--card);
+    --surface-hover: #1f2937;
   }
 }
 
