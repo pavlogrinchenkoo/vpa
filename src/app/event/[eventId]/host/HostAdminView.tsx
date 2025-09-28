@@ -1,5 +1,3 @@
-"use client";
-
 import * as React from "react";
 import styles from "./page.module.scss";
 import type { Category, Performance } from "@/api/events.request";

@@ -4,48 +4,21 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="e8661e51-9ffd-4eea-a26c-d7edf300e46c" name="Changes" comment="[EVENTS] Added endpoints for events and added create page and events lists.">
-      <change afterPath="$PROJECT_DIR$/functions/docs/env.local.example" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/functions/scripts/sseToken.smoke.ts" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/functions/src/config/sse.ts" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/functions/src/services/__tests__/sseToken.service.test.ts" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/functions/src/services/sseToken.service.ts" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/functions/src/utils/sse.ts" afterDir="false" />
+    <list default="true" id="e8661e51-9ffd-4eea-a26c-d7edf300e46c" name="Changes" comment="[EVENTS] Added create event page and event host page.">
+      <change afterPath="$PROJECT_DIR$/src/app/event/[eventId]/edit/page.tsx" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/functions/README.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/firestore.indexes.json" beforeDir="false" afterPath="$PROJECT_DIR$/functions/firestore.indexes.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/package.json" beforeDir="false" afterPath="$PROJECT_DIR$/functions/package.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/app.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/app.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/config/swagger.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/config/swagger.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/constants/firebase.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/constants/firebase.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/controllers/category.controller.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/controllers/category.controller.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/controllers/event.controller.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/controllers/event.controller.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/controllers/performance.controller.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/controllers/performance.controller.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/index.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/index.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/models/events.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/models/events.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/routes/event.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/routes/event.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/routes/user.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/routes/user.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/functions/src/services/__tests__/sseToken.service.test.ts" beforeDir="false" />
       <change beforePath="$PROJECT_DIR$/src/api/events.request.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/api/events.request.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/api/request.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/api/request.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/api/users.request.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/api/users.request.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/host/page.module.scss" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/event/[eventId]/host/page.module.scss" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/host/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/event/[eventId]/host/page.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/join/page.module.scss" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/join/page.tsx" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/host/HostAdminView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/event/[eventId]/host/HostAdminView.tsx" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/app/events/EventsView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/events/EventsView.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/events/create/CreateEventView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/events/create/CreateEventView.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/events/create/page.module.scss" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/events/create/page.module.scss" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/events/create/CreateEventView.tsx" beforeDir="false" />
       <change beforePath="$PROJECT_DIR$/src/app/events/create/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/events/create/page.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/events/page.module.scss" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/events/page.module.scss" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/events/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/events/page.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/login/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/login/page.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/login/LoginView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/login/LoginView.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/register/RegisterView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/register/RegisterView.tsx" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/app/select-role/SelectRoleView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/select-role/SelectRoleView.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/components/Protected.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/components/Protected.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/components/ui/Button/Button.module.scss" beforeDir="false" afterPath="$PROJECT_DIR$/src/components/ui/Button/Button.module.scss" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/components/ui/Button/Button.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/components/ui/Button/Button.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/components/ui/PasswordField/PasswordField.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/components/ui/PasswordField/PasswordField.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/lib/config.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/lib/config.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/styles/global.scss" beforeDir="false" afterPath="$PROJECT_DIR$/src/styles/global.scss" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/components/widgets/ConfirmDialog/ConfirmDialog.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/components/widgets/ConfirmDialog/ConfirmDialog.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/components/widgets/ControlPanel/ControlPanel.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/components/widgets/ControlPanel/ControlPanel.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/components/widgets/ResultsModal/ResultsModal.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/components/widgets/ResultsModal/ResultsModal.tsx" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -192,7 +165,7 @@
       <workItem from="1758501467369" duration="32291000" />
       <workItem from="1758626318405" duration="36322000" />
       <workItem from="1758805780239" duration="20620000" />
-      <workItem from="1758888574472" duration="29394000" />
+      <workItem from="1758888574472" duration="41412000" />
     </task>
     <task id="LOCAL-00001" summary="[INIT] Init project">
       <option name="closed" value="true" />
@@ -234,7 +207,15 @@
       <option name="project" value="LOCAL" />
       <updated>1758805942375</updated>
     </task>
-    <option name="localTasksCounter" value="6" />
+    <task id="LOCAL-00006" summary="[EVENTS] Added create event page and event host page.">
+      <option name="closed" value="true" />
+      <created>1759058173209</created>
+      <option name="number" value="00006" />
+      <option name="presentableId" value="LOCAL-00006" />
+      <option name="project" value="LOCAL" />
+      <updated>1759058173209</updated>
+    </task>
+    <option name="localTasksCounter" value="7" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -257,7 +238,8 @@
     <MESSAGE value="[USER] Added create user logic" />
     <MESSAGE value="[AUTH] Created auth logic" />
     <MESSAGE value="[EVENTS] Added endpoints for events and added create page and events lists." />
-    <option name="LAST_COMMIT_MESSAGE" value="[EVENTS] Added endpoints for events and added create page and events lists." />
+    <MESSAGE value="[EVENTS] Added create event page and event host page." />
+    <option name="LAST_COMMIT_MESSAGE" value="[EVENTS] Added create event page and event host page." />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>

@@ -1,13 +1,14 @@
-"use client";
-
 import * as React from "react";
-import styles from "./page.module.scss";
-import type {Category, Performance} from "@/api/events.request";
+// Reuse page styles to keep consistent look-and-feel
+import styles from "@/app/events/create/page.module.scss";
+import type { Category, Performance } from "@/api/events.request";
 import Skeleton from "@/components/ui/Skeleton/Skeleton";
 import Button from "@/components/ui/Button";
 import Loader from "@/components/widgets/Loader/Loader";
 
-export type CreateEventViewProps = {
+export type EventSetupViewProps = {
+  // mode
+  mode?: "create" | "edit";
   // global
   loading: boolean;
   eventId: string | null;
@@ -68,20 +69,26 @@ export type CreateEventViewProps = {
   onCancelPerformanceEdit: () => void;
 };
 
-export default function CreateEventView(props: CreateEventViewProps) {
+export default function EventSetupView(props: EventSetupViewProps) {
+  const mode = props.mode ?? "create";
   if (props.loading) {
-    return (
-      <Loader text="Checking access"/>
-    );
+    return <Loader text="Checking access"/>;
   }
+
+  const finishTitle = mode === "edit" ? "Finish editing" : "Finish setup";
+  const finishNote = mode === "edit"
+    ? "Review changes and return to the host dashboard"
+    : "Complete initial setup to proceed to the host dashboard";
+  const finishCta = mode === "edit" ? "Return to host dashboard" : "Continue to host dashboard";
 
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <h1 className={styles.title}>Create event</h1>
+        <h1 className={styles.title}>{mode === "edit" ? "Edit event" : "Create event"}</h1>
         <p className={styles.subtitle}>
-          Fill in the event information. The Categories and Performances sections will be enabled after the event is
-          created.
+          {mode === "edit"
+            ? "Edit event information. Manage categories and performances below."
+            : "Fill in the event information. The Categories and Performances sections will be enabled after the event is created."}
         </p>
       </header>
 
@@ -134,7 +141,9 @@ export default function CreateEventView(props: CreateEventViewProps) {
             )}
             <div className={styles.actions}>
               <Button type="submit" disabled={props.submitting}>
-                {props.submitting ? "Creating…" : props.eventId ? "Created" : "Create event"}
+                {mode === "edit"
+                  ? (props.submitting ? "Saving…" : "Save changes")
+                  : (props.submitting ? "Creating…" : props.eventId ? "Created" : "Create event")}
               </Button>
             </div>
           </form>
@@ -179,7 +188,9 @@ export default function CreateEventView(props: CreateEventViewProps) {
                         <span className={styles.colorDot} style={{background: c.color}}/> {c.color}
                       </div>
                       <div className={styles.listColSmall}>{Math.round((c.weight || 0) * 100)}</div>
-                      <div className={styles.listColJudge}>{props.judgeEmailByCategory[c.id] || c.judgeId || "—"}</div>
+                      <div className={styles.listColJudge}>{
+                        props.judgeEmailByCategory[c.id] || (c as any).judgeEmail || (c as any).judge?.email || "—"
+                      }</div>
                       <div className={styles.listColActions}>
                         <Button variant="ghost" onClick={() => props.onEditCategory(c)}>Edit</Button>
                         <Button variant="danger" onClick={() => props.onDeleteCategory(c.id, c.name || "category")}>Delete</Button>
@@ -323,8 +334,8 @@ export default function CreateEventView(props: CreateEventViewProps) {
       {props.eventId && (
         <section className={styles.section}>
           <div className={styles.sectionHeader}>
-            <h2 className={styles.sectionTitle}>Finish setup</h2>
-            <p className={styles.sectionNote}>Complete initial setup to proceed to the host dashboard</p>
+            <h2 className={styles.sectionTitle}>{finishTitle}</h2>
+            <p className={styles.sectionNote}>{finishNote}</p>
           </div>
           <div className={styles.sectionBody}>
             {!props.canFinish && props.finishDisabledReason && (
@@ -332,7 +343,7 @@ export default function CreateEventView(props: CreateEventViewProps) {
             )}
             <div className={styles.actions}>
               <Button type="button" onClick={props.onFinish} disabled={!props.canFinish}>
-                Continue to host dashboard
+                {finishCta}
               </Button>
             </div>
           </div>

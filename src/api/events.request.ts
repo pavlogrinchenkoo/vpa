@@ -7,6 +7,12 @@ export type CreateEventRequest = {
   public: boolean;
 };
 
+export type UpdateEventRequest = {
+  title?: string;
+  date?: string | number;
+  public?: boolean;
+};
+
 export type CreateEventResponse = { eventId: string };
 
 export type EventSummary = {
@@ -17,21 +23,8 @@ export type EventSummary = {
 };
 
 export type EventDetails = EventSummary & {
-  categories?: Array<{
-    id: string;
-    name: string;
-    weight?: number;
-    color?: string;
-    judgeId?: string | null;
-    judgeEmail?: string | null;
-  }>;
-  performances?: Array<{
-    id: string;
-    name: string;
-    status: string;
-    videoUrl?: string | null;
-    videoStartTs?: number | null;
-  }>;
+  categories?: Category[];
+  performances?: Performance[];
 };
 
 export type Category = {
@@ -40,9 +33,15 @@ export type Category = {
   color: string;
   weight: number; // normalized 0..1
   judgeId?: string | null;
+  judge?: JudgeModel;
   judgeEmail?: string | null;
   createdAt?: string;
   updatedAt?: string;
+};
+
+export type JudgeModel = {
+  uid: string;
+  email: string;
 };
 
 export type UpsertCategoryRequest = {
@@ -87,7 +86,70 @@ export async function listEvents(): Promise<EventSummary[]> {
 }
 
 export async function getEvent(eventId: string): Promise<EventDetails> {
-  return request.get<EventDetails>(`/events/${encodeURIComponent(eventId)}`);
+  const wire = await request.get<unknown>(`/events/${encodeURIComponent(eventId)}`);
+  const obj = wire as Record<string, unknown> | unknown;
+  const base = (obj && typeof obj === "object" && obj !== null && "event" in obj)
+    ? (obj as Record<string, unknown>).event as Record<string, unknown>
+    : (obj as Record<string, unknown>);
+
+  const rawCategories = (obj as Record<string, unknown>)?.categories
+    ?? base?.categories
+    ?? [];
+  const rawPerformances = (obj as Record<string, unknown>)?.performances
+    ?? base?.performances
+    ?? [];
+
+  const categories: Category[] = Array.isArray(rawCategories) ? rawCategories.map((c) => {
+    const rc = c as Record<string, unknown>;
+    const judge = (rc.judge && typeof rc.judge === "object" && rc.judge !== null)
+      ? rc.judge as Record<string, unknown>
+      : undefined;
+    return {
+      id: String(rc.id),
+      name: String(rc.name ?? ""),
+      color: String(rc.color ?? "#2563eb"),
+      weight: typeof rc.weight === "number" ? rc.weight : 0,
+      judgeId: typeof rc.judgeId === "string" ? rc.judgeId : (rc.judgeId ?? null),
+      judge: judge && typeof judge.uid === "string" && typeof judge.email === "string"
+        ? { uid: judge.uid, email: judge.email }
+        : undefined,
+      judgeEmail: typeof rc.judgeEmail === "string"
+        ? rc.judgeEmail
+        : (judge && typeof judge.email === "string" ? judge.email : null),
+    } as Category;
+  }) : [];
+
+  const performances: Performance[] = Array.isArray(rawPerformances) ? rawPerformances.map((p) => {
+    const rp = p as Record<string, unknown>;
+    const rawStatus = String(rp.status ?? "Pending");
+    const status: Performance["status"] = rawStatus === "In Progress"
+      ? "In Progress"
+      : (rawStatus === "Evaluated" ? "Evaluated" : "Pending");
+    return {
+      id: String(rp.id),
+      name: String(rp.name ?? ""),
+      status,
+      videoUrl: (typeof rp.videoUrl === "string" || rp.videoUrl === null) ? (rp.videoUrl as string | null) : null,
+      videoStartTs: typeof rp.videoStartTs === "number" ? rp.videoStartTs : (rp.videoStartTs === null ? null : undefined),
+      startedAt: (typeof rp.startedAt === "string" || rp.startedAt === null) ? (rp.startedAt as string | null) : null,
+      evaluatedAt: (typeof rp.evaluatedAt === "string" || rp.evaluatedAt === null) ? (rp.evaluatedAt as string | null) : null,
+      released: typeof rp.released === "boolean" ? rp.released : undefined,
+    } as Performance;
+  }) : [];
+
+  const details: EventDetails = {
+    id: String(base?.id),
+    title: String((base?.title ?? "") as string),
+    date: String((base?.date ?? "") as string),
+    public: Boolean(base?.public),
+    categories,
+    performances,
+  };
+  return details;
+}
+
+export async function updateEvent(eventId: string, input: UpdateEventRequest): Promise<EventDetails> {
+  return request.patch<EventDetails, UpdateEventRequest>(`/events/${encodeURIComponent(eventId)}`, input);
 }
 
 export async function listCategories(eventId: string): Promise<Category[]> {
@@ -151,8 +213,8 @@ export async function requestSseToken(eventId: string): Promise<SseTokenResponse
       const expiresIn = typeof wire.expiresIn === "number" && isFinite(wire.expiresIn)
         ? wire.expiresIn
         : typeof wire.exp === "number" && isFinite(wire.exp)
-        ? Math.max(1, wire.exp - nowSec)
-        : 600; // default 10 minutes if backend omitted both
+          ? Math.max(1, wire.exp - nowSec)
+          : 600; // default 10 minutes if backend omitted both
       const normalized: SseTokenResponse = { access: wire.access, expiresIn };
       sseTokenCache.set(key, { data: normalized, at: Date.now() });
       return normalized;

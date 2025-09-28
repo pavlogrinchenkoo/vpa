@@ -17,7 +17,7 @@ import {
   getEvent,
 } from "@/api/events.request";
 import { useToast } from "@/components/toast/ToastProvider";
-import CreateEventView from "./CreateEventView";
+import EventSetupView from "@/components/views/EventSetupView/EventSetupView";
 
 // Stage 0: Skeleton page for creating an event
 // - No Chakra UI, SCSS modules only
@@ -327,7 +327,8 @@ export default function CreateEventPage() {
   };
 
   return (
-    <CreateEventView
+    <EventSetupView
+      mode="create"
       loading={loading}
       eventId={eventId}
       title={title}

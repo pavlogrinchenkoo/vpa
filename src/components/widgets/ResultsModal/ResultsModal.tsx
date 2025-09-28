@@ -1,5 +1,3 @@
-"use client";
-
 import React, { useEffect, useState } from "react";
 import styles from "./ResultsModal.module.scss";
 import { getPerformanceScores } from "@/api/events.request";

@@ -1,5 +1,3 @@
-"use client";
-
 import React, { useEffect, useMemo, useState } from "react";
 import styles from "./ControlPanel.module.scss";
 import type { Performance } from "@/api/events.request";
@@ -38,6 +36,8 @@ function formatHMS(sec: number): string {
 
 export default function ControlPanel({ eventDateIso, performances, selectedId, onStart, onEnd }: ControlPanelProps) {
   const [now, setNow] = useState<number>(() => Date.now());
+  // Optimistic overrides to reflect immediate UI after actions
+  const [optimistic, setOptimistic] = useState<Record<string, { status?: Performance["status"]; startedAt?: number; evaluatedAt?: number }>>({});
   // Build ordered list: In Progress -> Pending -> Evaluated (evaluatedAt desc)
   const ordered = useMemo(() => {
     const inProgress = performances.filter((p) => p.status === "In Progress");
@@ -75,6 +75,9 @@ export default function ControlPanel({ eventDateIso, performances, selectedId, o
   }, []);
 
   const current = index >= 0 ? ordered[index] : undefined;
+  const currentStatus: Performance["status"] | undefined = current
+    ? (optimistic[current.id]?.status ?? current.status)
+    : undefined;
 
   const countdown = useMemo(() => {
     const startTs = new Date(eventDateIso).getTime();
@@ -85,19 +88,19 @@ export default function ControlPanel({ eventDateIso, performances, selectedId, o
   }, [eventDateIso, now]);
 
   const elapsed = useMemo(() => {
-    if (!current || current.status !== "In Progress" || !current.startedAt) return null;
-    const s = new Date(current.startedAt).getTime();
+    if (!current || currentStatus !== "In Progress") return null;
+    const s = optimistic[current.id]?.startedAt ?? (current.startedAt ? new Date(current.startedAt).getTime() : NaN);
     if (!Number.isFinite(s)) return null;
     return formatHMS(Math.max(0, Math.floor((now - s) / 1000)));
-  }, [current, now]);
+  }, [current, currentStatus, optimistic, now]);
 
   const duration = useMemo(() => {
-    if (!current || current.status !== "Evaluated" || !current.startedAt || !current.evaluatedAt) return null;
-    const s = new Date(current.startedAt).getTime();
-    const e = new Date(current.evaluatedAt).getTime();
+    if (!current || currentStatus !== "Evaluated") return null;
+    const s = optimistic[current.id]?.startedAt ?? (current.startedAt ? new Date(current.startedAt).getTime() : NaN);
+    const e = optimistic[current.id]?.evaluatedAt ?? (current.evaluatedAt ? new Date(current.evaluatedAt).getTime() : NaN);
     if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) return null;
     return formatHMS(Math.floor((e - s) / 1000));
-  }, [current]);
+  }, [current, currentStatus, optimistic]);
 
   function prev() {
     if (ordered.length === 0) return;
@@ -119,10 +122,25 @@ export default function ControlPanel({ eventDateIso, performances, selectedId, o
     if (!current) return;
     setConfirm((c) => ({ ...c, loading: true }));
     try {
-      if (confirm.mode === "start") await onStart(current.id);
-      else await onEnd(current.id);
+      if (confirm.mode === "start") {
+        // Optimistically reflect In Progress with local startedAt
+        const startedAt = Date.now();
+        setOptimistic((prev) => ({ ...prev, [current.id]: { ...(prev[current.id] || {}), status: "In Progress", startedAt } }));
+        await onStart(current.id);
+      } else {
+        // Optimistically reflect Evaluated and compute duration
+        const evaluatedAt = Date.now();
+        setOptimistic((prev) => ({ ...prev, [current.id]: { ...(prev[current.id] || {}), status: "Evaluated", evaluatedAt } }));
+        await onEnd(current.id);
+      }
       setConfirm({ mode: "start", open: false, loading: false });
     } catch {
+      // Roll back optimistic state on error
+      setOptimistic((prev) => {
+        const copy = { ...prev };
+        delete copy[current.id];
+        return copy;
+      });
       setConfirm((c) => ({ ...c, loading: false }));
     }
   }
@@ -137,32 +155,32 @@ export default function ControlPanel({ eventDateIso, performances, selectedId, o
             <div className={styles.main}>
               <div className={styles.titleRow}>
                 <h3 className={styles.perfTitle}>{current.name}</h3>
-                <StatusBadge status={current.status} />
+                <StatusBadge status={currentStatus || current?.status || "Pending"} />
               </div>
               <div className={styles.infoRow}>
-                {current.status === "Pending" && countdown && (
+                {currentStatus === "Pending" && countdown && (
                   <span className={styles.info}>Time until start: {countdown}</span>
                 )}
-                {current.status === "In Progress" && elapsed && (
+                {currentStatus === "In Progress" && elapsed && (
                   <span className={styles.info}>Elapsed: {elapsed}</span>
                 )}
-                {current.status === "Evaluated" && duration && (
+                {currentStatus === "Evaluated" && duration && (
                   <span className={styles.info}>Duration: {duration}</span>
                 )}
               </div>
             </div>
             <div className={styles.actions}>
-              {current.status === "Pending" && (
+              {currentStatus === "Pending" && (
                 <>
                   <Button variant="ghost" onClick={prev} disabled={index <= 0}>Previous</Button>
                   <Button onClick={() => setConfirm({ mode: "start", open: true, loading: false })}>Start evaluation</Button>
                   <Button variant="ghost" onClick={next} disabled={index >= performances.length - 1}>Next</Button>
                 </>
               )}
-              {current.status === "In Progress" && (
+              {currentStatus === "In Progress" && (
                 <Button variant="danger" onClick={() => setConfirm({ mode: "end", open: true, loading: false })}>Finish evaluation</Button>
               )}
-              {current.status === "Evaluated" && (
+              {currentStatus === "Evaluated" && (
                 <>
                   <Button variant="ghost" onClick={prev} disabled={index <= 0}>Previous</Button>
                   <Button variant="ghost" onClick={next} disabled={index >= performances.length - 1}>Next</Button>

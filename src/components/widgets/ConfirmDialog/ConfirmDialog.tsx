@@ -1,5 +1,3 @@
-"use client";
-
 import React from "react";
 import styles from "./ConfirmDialog.module.scss";
 import Button from "@/components/ui/Button";

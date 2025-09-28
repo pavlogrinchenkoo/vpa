@@ -1,5 +1,3 @@
-"use client";
-
 import * as React from "react";
 import AuthLayout from "@/components/auth/AuthLayout";
 import TextField from "@/components/ui/TextField";

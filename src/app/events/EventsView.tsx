@@ -1,5 +1,3 @@
-"use client";
-
 import * as React from "react";
 import styles from "./page.module.scss";
 import Skeleton from "@/components/ui/Skeleton/Skeleton";
