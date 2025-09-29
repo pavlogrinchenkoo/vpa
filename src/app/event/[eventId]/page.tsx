@@ -26,15 +26,15 @@ export default function EventEntryPage() {
           return;
         }
         // If backend provides event-scoped claim, validate it (optional)
-        if (profile.eventId && profile.eventId !== eventId) {
-          router.replace("/events");
-          return;
-        }
+        // if (profile.eventId && profile.eventId !== eventId) {
+        //   router.replace("/events");
+        //   return;
+        // }
         const dest =
           profile.role === "host"
             ? `/event/${encodeURIComponent(eventId)}/host`
             : profile.role === "judge"
-              ? `/event/${encodeURIComponent(eventId)}/judge/wait`
+              ? `/event/${encodeURIComponent(eventId)}/judge`
               : `/event/${encodeURIComponent(eventId)}/participant`;
         router.replace(dest);
       })

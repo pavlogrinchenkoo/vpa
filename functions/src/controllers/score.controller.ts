@@ -17,6 +17,12 @@ const scoreInputSchema = z.object({
     })
   ).min(1),
   comment: z.string().max(1000).optional(),
+  audio: z.object({
+    path: z.string().min(1),
+    durationSec: z.number().nonnegative().optional(),
+    mime: z.string().optional(),
+    size: z.number().int().nonnegative().optional(),
+  }).optional(),
 });
 
 export class ScoreController {
@@ -40,7 +46,7 @@ export class ScoreController {
       if (!perf) throw new AppError("Performance not found", 404, "PERFORMANCE_NOT_FOUND");
 
       // Validate input
-      const {items, comment} = scoreInputSchema.parse(req.body || {});
+      const {items, comment, audio} = scoreInputSchema.parse(req.body || {});
 
       // Validate categories and judge assignment
       const cats = await this.categoryModel.list(eventId);
@@ -52,7 +58,7 @@ export class ScoreController {
       const notOwned = items.find((it) => (catMap.get(it.categoryId)?.judgeId || null) !== judgeUid);
       if (notOwned) throw new AppError("You are not assigned as judge for one or more categories", 403, "NOT_JUDGE_FOR_CATEGORY");
 
-      const saved = await this.scoreModel.upsert(eventId, performanceId, judgeUid, {items: items as ScoreItem[], comment});
+      const saved = await this.scoreModel.upsert(eventId, performanceId, judgeUid, {items: items as ScoreItem[], comment, audio});
       res.status(200).json(saved);
     },
     createValidationOptions(

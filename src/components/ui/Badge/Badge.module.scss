@@ -1,26 +1,42 @@
 .root {
   display: inline-block;
-  padding: 2px 8px;
+  padding: 2px 10px;
   border-radius: 999px;
   font-size: 12px;
   line-height: 18px;
   border: 1px solid var(--border);
+  color: var(--text);
+  background: color-mix(in oklab, var(--muted) 12%, var(--card));
+}
+
+.sm { font-size: 11px; line-height: 16px; padding: 1px 8px; }
+
+.neutral {
+  background: color-mix(in oklab, var(--muted) 16%, var(--card));
+  border-color: color-mix(in oklab, var(--muted) 40%, var(--border));
+  color: var(--muted);
 }
 
 .success {
-  background: var(--success-bg);
+  background: color-mix(in oklab, var(--success-bg) 14%, var(--success-bg));
+  border-color: color-mix(in oklab, var(--success) 45%, var(--border));
   color: var(--success);
-  border-color: var(--success-ring);
+}
+
+.info {
+  background: color-mix(in oklab, var(--text) 10%, var(--card));
+  border-color: color-mix(in oklab, var(--text) 25%, var(--border));
+  color: var(--text);
 }
 
 .warning {
-  background: var(--warning-bg);
+  background: color-mix(in oklab, var(--warning) 12%, var(--card));
+  border-color: color-mix(in oklab, var(--warning) 35%, var(--border));
   color: var(--warning);
-  border-color: var(--warning-ring);
 }
 
-.muted {
-  background: color-mix(in oklab, var(--card) 90%, #9ca3af);
-  color: #6b7280;
-  border-color: color-mix(in oklab, #9ca3af 40%, var(--border));
+.danger {
+  background: color-mix(in oklab, var(--danger) 10%, var(--card));
+  border-color: color-mix(in oklab, var(--danger) 45%, var(--border));
+  color: var(--danger);
 }

@@ -100,3 +100,85 @@
   color: color-mix(in oklab, var(--danger) 80%, #000);
   font-size: 14px;
 }
+
+/* Judge statuses under the timeline */
+.judgeStatuses {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.judgeStatusItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.judgeDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(0,0,0,.06);
+}
+
+.judgeLabel {
+  color: var(--text);
+  min-width: 120px;
+}
+
+/* Ping alerts (top-right stack) */
+.pingContainer {
+  position: fixed;
+  top: 84px;
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 9999;
+}
+
+.pingAlert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 280px;
+  max-width: 420px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  box-shadow: 0 6px 20px rgba(0,0,0,.08);
+  border-left: 6px solid var(--primary);
+}
+
+.pingContent {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pingTitle {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.pingMessage {
+  font-size: 14px;
+}
+
+.pingActions { display: flex; align-items: center; gap: 6px; }
+
+.pingBtn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 8px;
+}

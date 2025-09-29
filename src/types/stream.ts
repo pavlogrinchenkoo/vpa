@@ -16,6 +16,8 @@ export type InitialSnapshotPayload = {
   event: Pick<EventDetails, "id" | "title" | "date" | "public">;
   categories: Category[];
   performances: Performance[];
+  // Added by server to compensate client clock drift
+  serverNow?: number;
 };
 
 export type EventUpdatedPayload = Pick<EventDetails, "id" | "title" | "date" | "public">;
@@ -23,8 +25,9 @@ export type EventUpdatedPayload = Pick<EventDetails, "id" | "title" | "date" | "
 export type CategoryUpsertedPayload = Category;
 export type CategoryDeletedPayload = { id: string };
 
-export type PerformanceAddedPayload = Performance;
-export type PerformanceUpdatedPayload = Performance;
+// Server may include serverNow for timing-sensitive UI (e.g., countdown)
+export type PerformanceAddedPayload = Performance & { serverNow?: number };
+export type PerformanceUpdatedPayload = Performance & { serverNow?: number };
 export type PerformanceDeletedPayload = { id: string };
 
 export type StreamMessage =

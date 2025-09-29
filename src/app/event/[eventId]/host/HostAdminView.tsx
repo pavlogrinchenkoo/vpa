@@ -9,6 +9,9 @@ import ResultsModal from "@/components/widgets/ResultsModal/ResultsModal";
 import Loader from "@/components/widgets/Loader/Loader";
 import Button from "@/components/ui/Button";
 import Badge from "@/components/ui/Badge";
+import ScoreTimeline from "@/components/widgets/ScoreTimeline/ScoreTimeline";
+import { requestSseToken } from "@/api/events.request";
+import { API_BASE } from "@/lib/config";
 
 export type HostAdminViewProps = {
   eventId: string;
@@ -72,8 +75,141 @@ export default function HostAdminView(props: HostAdminViewProps) {
     return () => clearInterval(t);
   }, []);
 
+  // Determine which performance to show on the chart: selected or current In Progress
+  const activePerfForChart = React.useMemo(() => {
+    if (selectedPerfId) return performances.find((p) => p.id === selectedPerfId) || null;
+    return performances.find((p) => p.status === "In Progress") || null;
+  }, [performances, selectedPerfId]);
+
+  // SSE samples + judge status state
+  type SeriesItem = { categoryId: string; label: string; color: string; points: { t: number; v: number }[] };
+  const [startedAtMs, setStartedAtMs] = React.useState<number | null>(null);
+  const clockSkewMsRef = React.useRef<number>(0);
+  const [seriesMap, setSeriesMap] = React.useState<Map<string, SeriesItem>>(new Map());
+  const [statuses, setStatuses] = React.useState<Map<string, { online?: boolean; evaluating?: boolean; micEnabled?: boolean; updatedAt?: number }>>(new Map());
+  type PingAlert = { id: string; categoryId: string | null; label: string; color?: string; createdAtMs: number };
+  const [pingAlerts, setPingAlerts] = React.useState<PingAlert[]>([]);
+
+  // Compute nowSec for the chart using server skew offset
+  const [nowTick, setNowTick] = React.useState(0);
+  React.useEffect(() => {
+    const id = window.setInterval(() => setNowTick((x) => x + 1), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  const nowSec = React.useMemo(() => {
+    if (!startedAtMs) return 0;
+    const serverNow = Date.now() - clockSkewMsRef.current;
+    return Math.max(0, Math.floor((serverNow - startedAtMs) / 1000));
+  }, [startedAtMs, nowTick]);
+
+  // Open SSE for samples stream when performance selected
+  React.useEffect(() => {
+    if (!eventId || !activePerfForChart) {
+      setStartedAtMs(null);
+      setSeriesMap(new Map());
+      setStatuses(new Map());
+      return;
+    }
+    const perfId = activePerfForChart.id;
+    let es: EventSource | null = null;
+    let closed = false;
+
+    (async () => {
+      try {
+        const tok = await requestSseToken(eventId);
+        if (closed) return;
+        const url = new URL(`${API_BASE}/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(perfId)}/samples/stream`);
+        url.searchParams.set("access", tok.access);
+        const src = new EventSource(url.toString());
+        es = src;
+
+        const on = <T,>(name: string, fn: (data: T) => void) => {
+          const h = (ev: MessageEvent) => {
+            if (!ev.data) return;
+            try { fn(JSON.parse(ev.data) as T); } catch { /* ignore */ }
+          };
+          src.addEventListener(name, h as EventListener);
+        };
+
+        on<{ startedAtMs: number | null; serverNowMs?: number; series: SeriesItem[] }>("initial_snapshot", (p) => {
+          setStartedAtMs(p.startedAtMs ?? null);
+          if (typeof p.serverNowMs === "number") {
+            clockSkewMsRef.current = Date.now() - p.serverNowMs;
+          }
+          const m = new Map<string, SeriesItem>();
+          (p.series || []).forEach((s) => m.set(s.categoryId, { ...s, points: [...s.points].sort((a,b)=>a.t-b.t) }));
+          setSeriesMap(m);
+        });
+
+        on<{ categoryId: string; points: { t: number; v: number }[] }>("samples_upserted", ({ categoryId, points }) => {
+          setSeriesMap((prev) => {
+            const next = new Map(prev);
+            const cur = next.get(categoryId);
+            if (!cur) return prev;
+            const byT = new Map(cur.points.map((p) => [p.t, p.v] as const));
+            for (const pt of points) byT.set(pt.t, pt.v);
+            const merged = Array.from(byT.entries()).map(([t, v]) => ({ t, v })).sort((a, b) => a.t - b.t);
+            next.set(categoryId, { ...cur, points: merged });
+            return next;
+          });
+        });
+
+        on<{ categoryId: string; online?: boolean; evaluating?: boolean; micEnabled?: boolean; updatedAt?: number }>("judge_status", (d) => {
+          setStatuses((prev) => {
+            const next = new Map(prev);
+            const prevRec = next.get(d.categoryId) || {};
+            next.set(d.categoryId, { ...prevRec, ...d });
+            return next;
+          });
+        });
+
+        on<{ categoryId: string | null; label: string; color?: string; createdAtMs?: number }>("judge_ping", (d) => {
+          const id = `${Date.now()}_${Math.random().toString(36).slice(2,8)}`;
+          const item: PingAlert = { id, categoryId: d.categoryId ?? null, label: d.label || "", color: d.color, createdAtMs: d.createdAtMs ?? Date.now() };
+          setPingAlerts((arr) => [...arr, item]);
+          // Auto-dismiss after 5s
+          window.setTimeout(() => {
+            setPingAlerts((arr) => arr.filter((x) => x.id !== id));
+          }, 5000);
+          // Play notification sound
+          try {
+            const audio = new Audio("/notification_sound.webm");
+            void audio.play();
+          } catch {}
+        });
+
+        src.onerror = () => {
+          try { src.close(); } catch {}
+        };
+      } catch {
+        // ignore open errors; UI remains without SSE
+      }
+    })();
+
+    return () => {
+      closed = true;
+      try { es?.close(); } catch {}
+    };
+  }, [eventId, activePerfForChart?.id]);
+
   return (
     <div className={styles.page}>
+      {pingAlerts.length > 0 && (
+        <div className={styles.pingContainer}>
+          {pingAlerts.map((p) => (
+            <div key={p.id} className={styles.pingAlert} style={{ borderLeftColor: p.color || "var(--primary)" }}>
+              <div className={styles.pingContent}>
+                <div className={styles.pingTitle}>Notify host</div>
+                <div className={styles.pingMessage}>Ping from {p.label || "Judge"}</div>
+              </div>
+              <div className={styles.pingActions}>
+                <button className={styles.pingBtn} onClick={() => setPingAlerts((arr) => arr.filter((x) => x.id !== p.id))}>Close</button>
+                {/*<button className={styles.pingBtn} onClick={() => setPingAlerts((arr) => arr.filter((x) => x.id !== p.id))}>Notify host</button>*/}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
       {event && (
         <header className={styles.header}>
           <div className={styles.headerRow}>
@@ -120,6 +256,35 @@ export default function HostAdminView(props: HostAdminViewProps) {
               <p className={styles.sectionNote}>Control the current performance</p>
             </div>
             <div className={styles.sectionBody}>
+              {/* Live judges timeline (host view). Shows during/after evaluation */}
+              {startedAtMs !== null && (
+                <div style={{ marginBottom: 12 }}>
+                  <ScoreTimeline
+                    series={Array.from(seriesMap.values()).map((s) => ({ label: s.label, color: s.color, points: s.points }))}
+                    nowSec={nowSec}
+                    windowSec={120}
+                    min={0}
+                    max={100}
+                    smoothing={0.5}
+                    title="Judges timeline"
+                  />
+                  {/* Judge statuses under the chart (color-coded by category color) */}
+                  <div className={styles.judgeStatuses}>
+                    {Array.from(seriesMap.values()).map((s) => {
+                      const st = statuses.get(s.categoryId) || {};
+                      return (
+                        <div key={s.categoryId} className={styles.judgeStatusItem}>
+                          <span className={styles.judgeDot} style={{ background: s.color }} />
+                          <span className={styles.judgeLabel}>{s.label}</span>
+                          <Badge label={st.online ? "Online" : "Offline"} size="sm" />
+                          <Badge label={st.evaluating ? "Evaluating" : "Idle"} size="sm" />
+                          <Badge label={st.micEnabled ? "Mic on" : "Mic off"} size="sm" />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <ControlPanel
                 eventDateIso={event.dateIso || ""}
                 performances={performances}

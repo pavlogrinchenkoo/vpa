@@ -45,7 +45,6 @@ export default function Protected({
         // Only enforce event scope if backend returned eventId; if it's undefined, don't block access here
         const eventOk = eventId ? (info.eventId ? info.eventId === eventId : true) : true;
         console.log(roleOk, eventOk)
-        console.log(info.eventId, eventId)
         console.log(info.role, requiredRole)
         if (roleOk && eventOk) {
           if (mounted) setAuthorized(true);

@@ -11,6 +11,12 @@ export type ScoreDoc = {
   items: ScoreItem[];
   total: number; // weighted total 0..100
   comment?: string;
+  audio?: {
+    path: string; // Firebase Storage path, e.g., events/{eventId}/performances/{performanceId}/judges/{uid}/comment.webm
+    durationSec?: number;
+    mime?: string;
+    size?: number; // bytes
+  };
   createdAt?: admin.firestore.Timestamp;
   updatedAt?: admin.firestore.Timestamp;
 };

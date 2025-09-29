@@ -8,7 +8,7 @@ import {CategoryModel} from "../models/categories.js";
 import {PerformanceModel} from "../models/performances.js";
 import {getAuth} from "../config/firebase.js";
 import {signSseAccess, checkAndIncrementIssueRate, verifySseAccess, isRevoked} from "../services/sseToken.service.js";
-import type {Category, Performance} from "../types/event.js";
+import type {Category, Performance, Event} from "../types/event.js";
 import {setSseHeaders, writeEvent, startHeartbeat} from "../utils/sse.js";
 import {eventDoc, categoriesCol, performancesCol} from "../utils/firestore.js";
 import {SSE_HEARTBEAT_MS, SSE_MAX_CONNECTIONS_PER_USER, SSE_PRESENCE_TTL_SEC} from "../config/sse.js";
@@ -158,7 +158,15 @@ export class EventController {
 
       const ev = await this.eventModel.get(eventId);
       if (!ev) throw new AppError("Event not found", 404, "EVENT_NOT_FOUND");
-      if (ev.hostId !== req.user.uid) throw new AppError("Forbidden", 403, "FORBIDDEN");
+      const uid = req.user.uid;
+      // Allow host OR an assigned judge to get SSE token
+      if (ev.hostId !== uid) {
+        const cats = await this.categoryModel.list(eventId);
+        const assigned = cats.some((c) => c.judgeId === uid);
+        if (!assigned) {
+          throw new AppError("Forbidden", 403, "FORBIDDEN_NO_ASSIGNMENT");
+        }
+      }
 
       // Rate limit token issuance per uid+event (per-minute bucket)
       const rate = await checkAndIncrementIssueRate(req.user.uid, eventId);
@@ -167,7 +175,7 @@ export class EventController {
       }
 
       // Sign short-lived SSE access token bound to uid (sub) and eventId (aud)
-      const {token, payload} = signSseAccess(req.user.uid, eventId);
+      const {token, payload} = signSseAccess(uid, eventId);
       res.status(200).json({access: token, exp: payload.exp, jti: payload.jti});
     },
     createSimpleOptions(
@@ -340,7 +348,12 @@ export class EventController {
     const catsRef = categoriesCol(eventId);
     const perfsRef = performancesCol(eventId);
 
-    // Initial snapshot (full models aligned with REST /events/:eventId)
+    // Track viewer role across listeners
+    let viewerIsHost = false;
+    // For judges, track categories we already exposed to allow de-assignment updates
+    const allowedCategoryIds = new Set<string>();
+
+    // Initial snapshot (full models for host; filtered for judge) aligned with REST /events/:eventId
     try {
       const [evSnap, catsSnap, perfsSnap] = await Promise.all([
         evRef.get(),
@@ -353,10 +366,22 @@ export class EventController {
         cleanup();
         return;
       }
-      const evData = evSnap.data() as any;
+      const evData = evSnap.data() as Event;
+      const serverNow = Date.now();
+
+      // Determine viewer role: host vs judge (assigned)
+      const isHost = evData.hostId === uid;
+      const isAssignedJudge = catsSnap.docs.some((d) => ((d.data() as Category).judgeId ?? null) === uid);
+      viewerIsHost = isHost;
+      if (!viewerIsHost && !isAssignedJudge) {
+        writeEvent(res, {event: "error", data: {code: "FORBIDDEN"}});
+        res.end();
+        cleanup();
+        return;
+      }
 
       // Resolve judges for categories (same as REST details)
-      const judgeIds = Array.from(new Set(catsSnap.docs.map((d) => (d.data() as any).judgeId).filter((v: any) => !!v)));
+      const judgeIds = Array.from(new Set(catsSnap.docs.map((d) => (d.data() as Category).judgeId).filter((v): v is string => !!v)));
       const judgeMap = new Map<string, {uid: string; email?: string | null; displayName?: string | null}>();
       await Promise.all(judgeIds.map(async (uid: string) => {
         try {
@@ -379,41 +404,59 @@ export class EventController {
           createdAt: evData.createdAt,
           updatedAt: evData.updatedAt,
         },
-        categories: catsSnap.docs.map((d) => {
-          const c = d.data() as any;
-          return {
-            id: d.id,
-            name: c.name,
-            color: c.color,
-            weight: c.weight,
-            judgeId: c.judgeId ?? null,
-            createdAt: c.createdAt,
-            updatedAt: c.updatedAt,
-            judge: c.judgeId ? (judgeMap.get(c.judgeId) || {uid: c.judgeId}) : null,
-            judgeEmail: c.judgeId ? (judgeMap.get(c.judgeId)?.email ?? null) : null,
-          };
-        }),
+        serverNow,
+        categories: catsSnap.docs
+          .filter((d) => {
+            if (viewerIsHost) return true;
+            const c = d.data() as Category;
+            const ok = (c?.judgeId ?? null) === uid; // judge sees only own category(ies)
+            if (ok) allowedCategoryIds.add(d.id);
+            return ok;
+          })
+          .map((d) => {
+            const c = d.data() as Category;
+            return {
+              id: d.id,
+              name: c.name,
+              color: c.color,
+              weight: c.weight,
+              judgeId: c.judgeId ?? null,
+              createdAt: c.createdAt,
+              updatedAt: c.updatedAt,
+              judge: c.judgeId ? (judgeMap.get(c.judgeId) || {uid: c.judgeId}) : null,
+              judgeEmail: c.judgeId ? (judgeMap.get(c.judgeId)?.email ?? null) : null,
+            };
+          }),
         performances: perfsSnap.docs.map((d) => {
-          const p = d.data() as any;
+          const p = d.data() as Performance;
+          if (viewerIsHost) {
+            return {
+              id: d.id,
+              name: p.name,
+              status: p.status,
+              groupPasswordHash: p.groupPasswordHash,
+              videoUrl: p.videoUrl ?? null,
+              videoStartTs: p.videoStartTs ?? null,
+              startedAt: p.startedAt ?? null,
+              evaluatedAt: p.evaluatedAt ?? null,
+              released: !!p.released,
+              createdAt: p.createdAt,
+              updatedAt: p.updatedAt,
+              categoryId: (p as any)?.categoryId ?? null,
+              order: (p as any)?.order ?? null,
+            };
+          }
+          // Judge view: minimal payload only
           return {
             id: d.id,
-            name: p.name ?? p.title ?? null,
+            name: p.name,
             status: p.status,
-            groupPasswordHash: p.groupPasswordHash,
-            videoUrl: p.videoUrl ?? null,
-            videoStartTs: p.videoStartTs ?? null,
             startedAt: p.startedAt ?? null,
-            evaluatedAt: p.evaluatedAt ?? null,
-            released: !!p.released,
-            createdAt: p.createdAt,
-            updatedAt: p.updatedAt,
-            categoryId: p.categoryId ?? null,
-            order: p.order ?? null,
           };
         }),
       };
       writeEvent(res, {event: "initial_snapshot", data: initial});
-    } catch (e) {
+    } catch {
       writeEvent(res, {event: "error", data: {code: "INITIAL_SNAPSHOT_ERROR"}});
       res.end();
       cleanup();
@@ -426,7 +469,7 @@ export class EventController {
       // Event document updates (full model)
       const unEv = evRef.onSnapshot((snap) => {
         if (!snap.exists) return;
-        const d = snap.data() as any;
+        const d = snap.data() as Event;
         writeEvent(res, {
           event: "event_updated",
           data: {
@@ -444,9 +487,9 @@ export class EventController {
       });
       unsubscribers.push(unEv);
 
-      // Categories changes (full model + judge)
+      // Categories changes (full model for host; filtered for judge)
       const unCats = catsRef.onSnapshot(async (qs) => {
-        const changeJudgeIds = Array.from(new Set(qs.docChanges().map((ch) => (ch.doc.data() as any).judgeId).filter((v: any) => !!v)));
+        const changeJudgeIds = Array.from(new Set(qs.docChanges().map((ch) => (ch.doc.data() as Category).judgeId).filter((v): v is string => !!v)));
         const jm = new Map<string, {uid: string; email?: string | null; displayName?: string | null}>();
         await Promise.all(changeJudgeIds.map(async (uid: string) => {
           try {
@@ -457,56 +500,83 @@ export class EventController {
           }
         }));
         qs.docChanges().forEach((ch) => {
-          const c = ch.doc.data() as any;
+          const c = ch.doc.data() as Category;
+          const forThisJudge = (c?.judgeId ?? null) === uid;
+          const wasAllowed = allowedCategoryIds.has(ch.doc.id);
           if (ch.type === "removed") {
-            writeEvent(res, {event: "category_deleted", data: {id: ch.doc.id}});
+            if (viewerIsHost || wasAllowed) {
+              writeEvent(res, {event: "category_deleted", data: {id: ch.doc.id}});
+            }
+            // Ensure it's no longer allowed
+            allowedCategoryIds.delete(ch.doc.id);
             return;
           }
-          writeEvent(res, {
-            event: "category_upserted",
-            data: {
-              id: ch.doc.id,
-              name: c.name,
-              color: c.color,
-              weight: c.weight,
-              judgeId: c.judgeId ?? null,
-              createdAt: c.createdAt,
-              updatedAt: c.updatedAt,
-              judge: c.judgeId ? (jm.get(c.judgeId) || {uid: c.judgeId}) : null,
-              judgeEmail: c.judgeId ? (jm.get(c.judgeId)?.email ?? null) : null,
-            },
-          });
+          if (viewerIsHost || forThisJudge || wasAllowed) {
+            writeEvent(res, {
+              event: "category_upserted",
+              data: {
+                id: ch.doc.id,
+                name: c.name,
+                color: c.color,
+                weight: c.weight,
+                judgeId: c.judgeId ?? null,
+                createdAt: c.createdAt,
+                updatedAt: c.updatedAt,
+                judge: c.judgeId ? (jm.get(c.judgeId) || {uid: c.judgeId}) : null,
+                judgeEmail: c.judgeId ? (jm.get(c.judgeId)?.email ?? null) : null,
+              },
+            });
+          }
+          // Update allowed set after emit decision
+          if (forThisJudge) allowedCategoryIds.add(ch.doc.id);
+          else allowedCategoryIds.delete(ch.doc.id);
         });
       });
       unsubscribers.push(unCats);
 
-      // Performances changes (full model)
+      // Performances changes (host: full model; judge: minimal + serverNow)
       const unPerfs = perfsRef.onSnapshot((qs) => {
         qs.docChanges().forEach((ch) => {
-          const p = ch.doc.data() as any;
+          const p = ch.doc.data() as Performance;
           if (ch.type === "removed") {
             writeEvent(res, {event: "performance_deleted", data: {id: ch.doc.id}});
             return;
           }
           const evt = ch.type === "added" ? "performance_added" : "performance_updated";
-          writeEvent(res, {
-            event: evt,
-            data: {
-              id: ch.doc.id,
-              name: p.name ?? p.title ?? null,
-              status: p.status,
-              groupPasswordHash: p.groupPasswordHash,
-              videoUrl: p.videoUrl ?? null,
-              videoStartTs: p.videoStartTs ?? null,
-              startedAt: p.startedAt ?? null,
-              evaluatedAt: p.evaluatedAt ?? null,
-              released: !!p.released,
-              createdAt: p.createdAt,
-              updatedAt: p.updatedAt,
-              categoryId: p.categoryId ?? null,
-              order: p.order ?? null,
-            },
-          });
+          const now = Date.now();
+          if (viewerIsHost) {
+            writeEvent(res, {
+              event: evt,
+              data: {
+                id: ch.doc.id,
+                name: p.name,
+                status: p.status,
+                groupPasswordHash: p.groupPasswordHash,
+                videoUrl: p.videoUrl ?? null,
+                videoStartTs: p.videoStartTs ?? null,
+                startedAt: p.startedAt ?? null,
+                evaluatedAt: p.evaluatedAt ?? null,
+                released: !!p.released,
+                createdAt: p.createdAt,
+                updatedAt: p.updatedAt,
+                categoryId: (p as any)?.categoryId ?? null,
+                order: (p as any)?.order ?? null,
+                serverNow: now,
+              },
+            });
+          } else {
+            // Judge: minimal payload + serverNow
+            writeEvent(res, {
+              event: evt,
+              data: {
+                id: ch.doc.id,
+                name: p.name,
+                status: p.status,
+                startedAt: p.startedAt ?? null,
+                serverNow: now,
+              },
+            });
+          }
         });
       });
       unsubscribers.push(unPerfs);

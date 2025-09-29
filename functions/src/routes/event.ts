@@ -3,6 +3,8 @@ import {eventController} from "../controllers/event.controller.js";
 import {categoryController} from "../controllers/category.controller.js";
 import {performanceController} from "../controllers/performance.controller.js";
 import {scoreController} from "../controllers/score.controller.js";
+import {samplesController} from "../controllers/samples.controller.js";
+import {audioController} from "../controllers/audio.controller.js";
 import {authenticateBearer, optionalAuth} from "../middleware/auth.js";
 
 const router = Router();
@@ -585,6 +587,354 @@ router.post("/:eventId/performances/:performanceId/release", authenticateBearer,
  *         description: Internal server error
  */
 router.post("/:eventId/performances/:performanceId/unrelease", authenticateBearer, performanceController.unrelease);
+
+/**
+ * @swagger
+ * /events/{eventId}/performances/{performanceId}/samples:
+ *   post:
+ *     summary: Ingest slider samples for a performance (judge-only)
+ *     description: Accepts single, array, or {samples:[...]} of time-series (t,v) pairs and stores them in Firestore under samples/{judgeUid}/chunks.
+ *     tags: [Events, Samples]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             oneOf:
+ *               - type: object
+ *                 properties:
+ *                   samples:
+ *                     type: array
+ *                     items:
+ *                       type: object
+ *                       properties:
+ *                         t:
+ *                           type: number
+ *                         v:
+ *                           type: number
+ *                           minimum: 0
+ *                           maximum: 100
+ *               - type: array
+ *                 items:
+ *                   type: object
+ *                   properties:
+ *                     t:
+ *                       type: number
+ *                     v:
+ *                       type: number
+ *                       minimum: 0
+ *                       maximum: 100
+ *               - type: object
+ *                 properties:
+ *                   t:
+ *                     type: number
+ *                   v:
+ *                     type: number
+ *                     minimum: 0
+ *                     maximum: 100
+ *     responses:
+ *       201:
+ *         description: Samples ingested
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 count:
+ *                   type: integer
+ *                 id:
+ *                   type: string
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Not an assigned judge for this event or invalid status
+ *       404:
+ *         description: Event or performance not found
+ */
+router.post("/:eventId/performances/:performanceId/samples", authenticateBearer, samplesController.post);
+
+/**
+ * @swagger
+ * /events/{eventId}/performances/{performanceId}/samples/stream:
+ *   get:
+ *     summary: Stream aggregated samples and judge statuses (host-only via SSE token)
+ *     description: SSE endpoint. Requires short-lived query token (?access=) issued by POST /events/{eventId}/sse-token.
+ *     tags: [Events, Samples]
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: access
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: text/event-stream
+ *       401:
+ *         description: Invalid or missing token
+ *       403:
+ *         description: Host only or invalid audience
+ *       404:
+ *         description: Event or performance not found
+ */
+router.get("/:eventId/performances/:performanceId/samples/stream", samplesController.streamForHost);
+
+/**
+ * @swagger
+ * /events/{eventId}/performances/{performanceId}/judge-status:
+ *   post:
+ *     summary: Update judge realtime status for a performance (judge-only)
+ *     tags: [Events, Samples]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [evaluating, micEnabled]
+ *             properties:
+ *               evaluating:
+ *                 type: boolean
+ *               micEnabled:
+ *                 type: boolean
+ *     responses:
+ *       200:
+ *         description: Updated
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Not an assigned judge or invalid status
+ *       404:
+ *         description: Not found
+ */
+router.post("/:eventId/performances/:performanceId/judge-status", authenticateBearer, samplesController.postJudgeStatus);
+
+/**
+ * @swagger
+ * /events/{eventId}/performances/{performanceId}/judge-ping:
+ *   post:
+ *     summary: Judge sends a ping notification to host (In Progress only)
+ *     tags: [Events]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       201:
+ *         description: Ping created
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Not an assigned judge
+ *       404:
+ *         description: Event or performance not found
+ */
+router.post("/:eventId/performances/:performanceId/judge-ping", authenticateBearer, samplesController.postJudgePing);
+
+/**
+ * @swagger
+ * /events/{eventId}/performances/{performanceId}/samples:
+ *   get:
+ *     summary: Get aggregated samples per category (host-only)
+ *     description: Returns per-second time series of slider samples grouped by assigned categories (judges). Host-only.
+ *     tags: [Events, Samples]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Aggregated samples
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 startedAtMs:
+ *                   type: integer
+ *                   nullable: true
+ *                 serverNowMs:
+ *                   type: integer
+ *                 series:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       categoryId:
+ *                         type: string
+ *                       label:
+ *                         type: string
+ *                       color:
+ *                         type: string
+ *                       points:
+ *                         type: array
+ *                         items:
+ *                           type: object
+ *                           properties:
+ *                             t:
+ *                               type: integer
+ *                             v:
+ *                               type: number
+ *                               minimum: 0
+ *                               maximum: 100
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Host only
+ *       404:
+ *         description: Event or performance not found
+ */
+router.get("/:eventId/performances/:performanceId/samples", authenticateBearer, samplesController.getForHost);
+
+/**
+ * @swagger
+ * /events/{eventId}/performances/{performanceId}/audio/upload-url:
+ *   post:
+ *     summary: Issue a signed URL for audio upload (judge-only)
+ *     description: Returns a GCS signed PUT URL and storage path for uploading an audio comment. Allowed only for assigned judges and while performance status is In Progress.
+ *     tags: [Events, Audio]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: false
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               mime:
+ *                 type: string
+ *                 example: audio/webm
+ *     responses:
+ *       200:
+ *         description: Signed URL issued
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 url:
+ *                   type: string
+ *                 path:
+ *                   type: string
+ *                 expiresIn:
+ *                   type: integer
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Not an assigned judge or invalid status
+ *       404:
+ *         description: Event or performance not found
+ */
+router.post("/:eventId/performances/:performanceId/audio/upload-url", authenticateBearer, audioController.uploadUrl);
+
+/**
+ * @swagger
+ * /events/{eventId}/performances/{performanceId}/audio/delete:
+ *   post:
+ *     summary: Delete previously uploaded audio (judge-only)
+ *     tags: [Events, Audio]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [path]
+ *             properties:
+ *               path:
+ *                 type: string
+ *                 description: Storage path to delete
+ *     responses:
+ *       200:
+ *         description: Deleted (idempotent)
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Forbidden
+ *       404:
+ *         description: Event or performance not found
+ */
+router.post("/:eventId/performances/:performanceId/audio/delete", authenticateBearer, audioController.delete);
 
 /**
  * @swagger

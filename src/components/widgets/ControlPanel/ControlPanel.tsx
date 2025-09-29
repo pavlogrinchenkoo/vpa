@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import styles from "./ControlPanel.module.scss";
 import type { Performance } from "@/api/events.request";
-import StatusBadge from "@/components/widgets/StatusBadge/StatusBadge";
+import Badge from "@/components/ui/Badge";
 import ConfirmDialog from "@/components/widgets/ConfirmDialog/ConfirmDialog";
 import Button from "@/components/ui/Button";
 
@@ -155,7 +155,7 @@ export default function ControlPanel({ eventDateIso, performances, selectedId, o
             <div className={styles.main}>
               <div className={styles.titleRow}>
                 <h3 className={styles.perfTitle}>{current.name}</h3>
-                <StatusBadge status={currentStatus || current?.status || "Pending"} />
+                <Badge label={currentStatus || current?.status || "Pending"} />
               </div>
               <div className={styles.infoRow}>
                 {currentStatus === "Pending" && countdown && (

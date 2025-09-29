@@ -23,7 +23,7 @@ export default function HomePage() {
 
         if (role && eventId) {
           if (role === "host") router.replace(`/event/${eventId}/host`);
-          else if (role === "judge") router.replace(`/event/${eventId}/judge/wait`);
+          else if (role === "judge") router.replace(`/event/${eventId}/judge`);
           else if (role === "participant") router.replace(`/event/${eventId}/participant`);
         }
       } catch (e: unknown) {

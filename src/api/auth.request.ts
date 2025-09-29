@@ -11,6 +11,12 @@ export type AuthResponse = {
   expiresIn: number; // seconds
 };
 
+export type AuthProfile = {
+  uid: string
+  phoneNumber: string,
+  email: string,
+}
+
 const ACCESS_COOKIE = "accessToken";
 const REFRESH_COOKIE = "refreshToken";
 const EXPIRES_AT_COOKIE = "accessExpiresAt"; // epoch seconds
@@ -55,7 +61,7 @@ export async function refresh(): Promise<AuthResponse> {
   return data;
 }
 
-export async function me<T = unknown>(): Promise<T | null> {
+export async function meAuth<T = AuthProfile>(): Promise<T | null> {
   try {
     return await request.get<T>("/auth/me");
   } catch (e) {

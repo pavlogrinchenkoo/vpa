@@ -1,8 +1,14 @@
+import admin from "firebase-admin";
 import {scoresCol, scoreDoc, serverTimestamp} from "../utils/firestore.js";
 import {CategoryModel} from "./categories.js";
 import type {ScoreDoc, ScoreItem} from "../types/score.js";
 import type {Category} from "../types/event.js";
 import {AppError} from "../utils/errors.js";
+
+type UpsertScoreData = Omit<ScoreDoc, "judgeUid" | "createdAt" | "updatedAt" | "total"> & {
+  comment?: string | null;
+  audio?: ScoreDoc["audio"] | null;
+};
 
 export class ScoreModel {
   private categoryModel = new CategoryModel();
@@ -23,28 +29,39 @@ export class ScoreModel {
     return sum / sumW; // keep 0..100 scale
   }
 
-  async upsert(eventId: string, performanceId: string, judgeUid: string, data: Omit<ScoreDoc, "judgeUid" | "createdAt" | "updatedAt" | "total">): Promise<({id: string} & ScoreDoc)> {
+  async upsert(eventId: string, performanceId: string, judgeUid: string, data: UpsertScoreData): Promise<({id: string} & ScoreDoc)> {
     try {
       const cats = await this.categoryModel.list(eventId);
       const total = this.computeTotal(data.items ?? [], cats);
       const ref = scoreDoc(eventId, performanceId, judgeUid);
       const snap = await ref.get();
       if (!snap.exists) {
-        await ref.set({
+        const createData: Record<string, unknown> = {
           judgeUid,
           items: data.items ?? [],
           total,
-          comment: data.comment,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (typeof data.comment !== "undefined") createData.comment = data.comment;
+        if (typeof data.audio !== "undefined") createData.audio = data.audio;
+        await ref.set(createData);
       } else {
-        await ref.update({
+        const updateData: Record<string, unknown> = {
           items: data.items ?? [],
           total,
-          comment: data.comment,
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (Object.prototype.hasOwnProperty.call(data, "comment")) {
+          // allow null to explicitly clear, omit undefined
+          if (data.comment === null) updateData["comment"] = admin.firestore.FieldValue.delete();
+          else if (typeof data.comment !== "undefined") updateData["comment"] = data.comment;
+        }
+        if (Object.prototype.hasOwnProperty.call(data, "audio")) {
+          if (data.audio === null) updateData["audio"] = admin.firestore.FieldValue.delete();
+          else if (typeof data.audio !== "undefined") updateData["audio"] = data.audio;
+        }
+        await ref.update(updateData as admin.firestore.UpdateData<ScoreDoc>);
       }
       const saved = await ref.get();
       return {id: ref.id, ...(saved.data() as ScoreDoc)};

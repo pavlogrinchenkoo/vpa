@@ -2,6 +2,7 @@ import { initializeApp, getApps, getApp, FirebaseApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getFunctions } from "firebase/functions";
+import { getStorage } from "firebase/storage";
 
 // const envMap = {
 //   apiKey: "NEXT_PUBLIC_FB_API_KEY",
@@ -45,5 +46,6 @@ const app: FirebaseApp = getApps().length ? getApp() : initializeApp(firebaseCon
 const auth = getAuth(app);
 const db = getFirestore(app);
 const functions = getFunctions(app, "us-central1");
+const storage = getStorage(app);
 
-export { app, auth, db, functions };
+export { app, auth, db, functions, storage };

@@ -2,8 +2,9 @@
 
 import * as React from "react";
 import {useRouter} from "next/navigation";
-import {getMe, createUser, type UserProfile} from "@/api/users.request";
+import {createUser, getMe, UserProfile} from "@/api/users.request";
 import SelectRoleView from "./SelectRoleView";
+import {AuthProfile, meAuth} from "@/api/auth.request";
 
 export type DefaultRole = "host" | "judge" | "participant";
 const ROLE_KEY = "vpa_role_pref";
@@ -14,22 +15,28 @@ export default function SelectRolePage() {
   const [loading, setLoading] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const [me, setMe] = React.useState<UserProfile | null>(null);
+  const [userAuth, setUserAuth] = React.useState<AuthProfile | null>(null);
+  const [user, setUser] = React.useState<UserProfile | null>(null);
 
   React.useEffect(() => {
     let mounted = true;
     (async () => {
       try {
-        const current = await getMe();
+        const current = await meAuth();
         if (!current) {
           router.replace("/login");
           return;
         }
-        setMe(current);
-        if (current.role) {
-          router.replace("/");
-          return;
+        try {
+          const user = await getMe();
+          if (user?.role) {
+            router.replace("/");
+            return;
+          }
+          setUser(user);
+        } catch (err: unknown) {
         }
+        setUserAuth(current);
         const pref = (typeof window !== "undefined" && localStorage.getItem(ROLE_KEY)) as DefaultRole | null;
         if (pref === "host" || pref === "judge" || pref === "participant") setRole(pref);
       } catch (err: unknown) {
@@ -49,10 +56,13 @@ export default function SelectRolePage() {
     setError(null);
     try {
       if (typeof window !== "undefined") localStorage.setItem(ROLE_KEY, role);
-      if (!me) throw new Error("Not authenticated");
+      if (!userAuth) {
+        setError("Not authenticated");
+        return;
+      }
       await createUser({
-        uid: me.uid,
-        email: me.email,
+        uid: userAuth!.uid,
+        email: userAuth!.email,
         role,
       });
 

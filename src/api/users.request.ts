@@ -1,11 +1,10 @@
 import { request } from "@/api/request";
 
 export type UserProfile = {
-  uid: string;
+  id: string;
   email: string;
   name?: string | null;
   role?: "host" | "judge" | "participant" | null;
-  eventId?: string | null;
 };
 
 // Short-lived cache/dedup for getMe()

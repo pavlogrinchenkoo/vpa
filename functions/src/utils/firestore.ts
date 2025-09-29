@@ -22,6 +22,20 @@ export const performanceDoc = (eventId: string, performanceId: string) => perfor
 export const scoresCol = (eventId: string, performanceId: string) => performanceDoc(eventId, performanceId).collection("scores");
 export const scoreDoc = (eventId: string, performanceId: string, judgeUid: string) => scoresCol(eventId, performanceId).doc(judgeUid);
 
+// Samples storage (streamed slider values) as chunk documents to reduce write frequency
+// Path: events/{eventId}/performances/{performanceId}/samples/{judgeUid}/chunks/{autoId}
+export const samplesRootCol = (eventId: string, performanceId: string) => performanceDoc(eventId, performanceId).collection("samples");
+export const samplesJudgeCol = (eventId: string, performanceId: string, judgeUid: string) => samplesRootCol(eventId, performanceId).doc(judgeUid).collection("chunks");
+
+// Judge realtime status per performance (evaluating/micEnabled; online is derived from presence)
+// Path: events/{eventId}/performances/{performanceId}/judgeStatus/{judgeUid}
+export const judgeStatusCol = (eventId: string, performanceId: string) => performanceDoc(eventId, performanceId).collection("judgeStatus");
+export const judgeStatusDoc = (eventId: string, performanceId: string, judgeUid: string) => judgeStatusCol(eventId, performanceId).doc(judgeUid);
+
+// Judge ping notifications to host
+// Path: events/{eventId}/performances/{performanceId}/pings/{autoId}
+export const pingsCol = (eventId: string, performanceId: string) => performanceDoc(eventId, performanceId).collection("pings");
+
 // Utils
 export const normalizeWeight = (w: number): number => {
   if (!isFinite(w)) return 0;

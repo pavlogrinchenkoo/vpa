@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import styles from "./PerformancesList.module.scss";
 import type { Performance } from "@/api/events.request";
-import StatusBadge from "@/components/widgets/StatusBadge/StatusBadge";
+import Badge from "@/components/ui/Badge";
 import ConfirmDialog from "@/components/widgets/ConfirmDialog/ConfirmDialog";
 import Button from "@/components/ui/Button";
 
@@ -34,7 +34,7 @@ export default function PerformancesList({ items, currentId, onSelect, onOpenRes
             return (
               <tr key={p.id} className={isCurrent ? styles.current : undefined} onClick={() => onSelect?.(p.id)}>
                 <td>{p.name}</td>
-                <td><StatusBadge status={p.status} /></td>
+                <td><Badge label={p.status} /></td>
                 <td>{p.videoStartTs ?? "—"}</td>
                 <td>
                   {p.videoUrl ? (

@@ -76,6 +76,21 @@ export type UpdatePerformanceRequest = {
   videoStartTs?: number | null;
 };
 
+export type SamplePoint = { t: number; v: number };
+
+export type SamplesSeries = {
+  categoryId: string;
+  label: string;
+  color: string;
+  points: SamplePoint[];
+};
+
+export type PerformanceSamplesResponse = {
+  startedAtMs: number | null;
+  serverNowMs: number;
+  series: SamplesSeries[];
+};
+
 // Endpoints
 export async function createEvent(input: CreateEventRequest): Promise<CreateEventResponse> {
   return request.post<CreateEventResponse, CreateEventRequest>(`/events`, input);
@@ -181,6 +196,39 @@ export async function deletePerformance(eventId: string, performanceId: string):
   return request.delete<{ success: boolean }>(`/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}`);
 }
 
+export async function getPerformanceSamples(
+  eventId: string,
+  performanceId: string
+): Promise<PerformanceSamplesResponse> {
+  return request.get<PerformanceSamplesResponse>(
+    `/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/samples`
+  );
+}
+
+// Judge realtime status update (evaluating/micEnabled)
+export type PostJudgeStatusRequest = { evaluating: boolean; micEnabled: boolean };
+export async function postJudgeStatus(
+  eventId: string,
+  performanceId: string,
+  body: PostJudgeStatusRequest
+): Promise<{ success: boolean }> {
+  return request.post<{ success: boolean }, PostJudgeStatusRequest>(
+    `/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/judge-status`,
+    body
+  );
+}
+
+// Judge ping host (no body)
+export async function postJudgePing(
+  eventId: string,
+  performanceId: string,
+): Promise<{ success: boolean }> {
+  return request.post<{ success: boolean }, void>(
+    `/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/judge-ping`,
+    undefined as unknown as void
+  );
+}
+
 // SSE token
 export type SseTokenResponse = {
   access: string; // short-lived access token for SSE query param
@@ -253,4 +301,67 @@ export type PerformanceScores = unknown; // to be refined when UI is implemented
 
 export async function getPerformanceScores(eventId: string, performanceId: string): Promise<PerformanceScores> {
   return request.get<PerformanceScores>(`/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/scores`);
+}
+
+// --- Samples (judge-only) ---
+export type PostSamplesResponse = {
+  success: boolean;
+  count: number;
+  id: string; // created chunk id
+};
+
+export async function postSamples(
+  eventId: string,
+  performanceId: string,
+  samples: SamplePoint[] | SamplePoint
+): Promise<PostSamplesResponse> {
+  const body = Array.isArray(samples) ? { samples } : samples;
+  return request.post<PostSamplesResponse, typeof body>(
+    `/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/samples`,
+    body
+  );
+}
+
+// --- Scores submit (judge) ---
+export type ScoreSubmitItem = { categoryId: string; score: number; comment?: string };
+export type ScoreSubmitRequest = {
+  items: ScoreSubmitItem[];
+  comment?: string;
+  audio?: { path: string; durationSec?: number; mime?: string; size?: number };
+};
+
+export async function submitPerformanceScores(
+  eventId: string,
+  performanceId: string,
+  body: ScoreSubmitRequest
+): Promise<unknown> {
+  return request.post<unknown, ScoreSubmitRequest>(
+    `/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/scores`,
+    body
+  );
+}
+
+// --- Audio via backend (signed URL) ---
+export type AudioUploadUrlResponse = { url: string; path: string; expiresIn: number };
+
+export async function getAudioUploadUrl(
+  eventId: string,
+  performanceId: string,
+  mime: string = "audio/webm"
+): Promise<AudioUploadUrlResponse> {
+  return request.post<AudioUploadUrlResponse, { mime: string }>(
+    `/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/audio/upload-url`,
+    { mime }
+  );
+}
+
+export async function deleteAudio(
+  eventId: string,
+  performanceId: string,
+  path: string
+): Promise<{ success: boolean }>{
+  return request.post<{ success: boolean }, { path: string }>(
+    `/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/audio/delete`,
+    { path }
+  );
 }

@@ -1,0 +1,342 @@
+.page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 28px 20px 40px;
+  display: grid;
+  gap: 16px;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.headerLeft {
+  display: grid;
+  gap: 6px;
+}
+
+.eventTitle {
+  margin: 0;
+  font-size: 26px;
+  color: var(--text);
+}
+
+.metaRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+
+.metaItem {
+  white-space: nowrap;
+}
+
+.headerRight {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 18px;
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.badgeLive {
+  background: color-mix(in oklab, var(--primary) 14%, var(--card));
+  border-color: color-mix(in oklab, var(--primary) 45%, var(--border));
+}
+
+.badgeDone {
+  background: color-mix(in oklab, var(--text) 10%, var(--card));
+  border-color: color-mix(in oklab, var(--text) 25%, var(--border));
+}
+
+.badgeIdle {
+  background: color-mix(in oklab, var(--muted) 16%, var(--card));
+  border-color: color-mix(in oklab, var(--muted) 40%, var(--border));
+  color: var(--text);
+}
+
+.leaveBtn {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .15s, transform .02s;
+}
+.leaveBtn:hover { background: color-mix(in oklab, var(--card) 85%, #e5e7eb); }
+.leaveBtn:active { transform: translateY(1px); }
+
+.notice {
+  background: color-mix(in oklab, var(--warning) 10%, var(--card));
+  color: color-mix(in oklab, var(--warning) 75%, var(--text));
+  border: 1px solid color-mix(in oklab, var(--warning) 35%, var(--border));
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+
+.linkBtn {
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.section {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.06);
+  overflow: hidden;
+}
+
+.sectionHeader {
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklab, var(--card) 85%, #e5e7eb);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.sectionBody {
+  padding: 18px;
+}
+
+.waiting {
+  composes: section;
+}
+.waiting .sectionBody {
+  display: grid;
+  gap: 10px;
+}
+
+.list {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.perfName {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.placeholder {
+  color: var(--muted);
+  padding: 6px 2px;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in oklab, #000 55%, var(--bg));
+  z-index: 60;
+}
+
+.countdownBox {
+  background: var(--card);
+  color: var(--text);
+  padding: 28px 36px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  box-shadow: 0 10px 30px rgba(0,0,0,.25);
+  text-align: center;
+}
+
+.countdownLabel {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.countdownValue {
+  margin-top: 6px;
+  font-size: 56px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.scoring {
+  composes: section;
+}
+
+.scoring .sectionBody {
+  display: grid;
+  gap: 10px;
+}
+
+.sliderRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.slider {
+  flex: 1 1 auto;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--muted) 20%, var(--card));
+  outline: none;
+}
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--primary);
+  border: 2px solid var(--card);
+  box-shadow: 0 0 0 4px var(--ring);
+}
+.slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--primary);
+  border: 2px solid var(--card);
+}
+
+.valueBox {
+  min-width: 52px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  text-align: center;
+  background: var(--card);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.audioSection {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.controlsRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .15s, transform .02s;
+}
+.btn:hover { background: color-mix(in oklab, var(--card) 85%, #e5e7eb); }
+.btn:active { transform: translateY(1px); }
+
+.btnDanger {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in oklab, var(--danger) 45%, var(--border));
+  background: color-mix(in oklab, var(--danger) 10%, var(--card));
+  color: color-mix(in oklab, var(--danger) 85%, #000);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .15s, transform .02s;
+}
+.btnDanger:hover { background: color-mix(in oklab, var(--danger) 14%, var(--card)); }
+.btnDanger:active { transform: translateY(1px); }
+
+.recIndicator { color: color-mix(in oklab, var(--danger) 90%, #000); font-weight: 800; }
+.timer { font-variant-numeric: tabular-nums; color: var(--text); }
+
+.progressBar {
+  width: 100%;
+  height: 8px;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--muted) 16%, var(--card));
+  overflow: hidden;
+}
+.progressInner {
+  height: 100%;
+  background: var(--primary);
+  width: 0;
+}
+
+.audioStatus { font-size: 12px; color: var(--muted); }
+
+.summaryWrap {
+  display: grid;
+  gap: 10px;
+}
+
+.summaryBanner {
+  background: color-mix(in oklab, var(--primary) 10%, var(--card));
+  color: var(--text);
+  border: 1px solid color-mix(in oklab, var(--primary) 35%, var(--border));
+  padding: 10px 12px;
+  border-radius: 10px;
+  text-align: center;
+  font-weight: 600;
+}
+
+.warning {
+  background: color-mix(in oklab, var(--warning) 10%, var(--card));
+  color: color-mix(in oklab, var(--warning) 75%, var(--text));
+  border: 1px solid color-mix(in oklab, var(--warning) 35%, var(--border));
+  padding: 8px 10px;
+  border-radius: 10px;
+}
+
+.error {
+  background: color-mix(in oklab, var(--danger) 8%, var(--card));
+  color: color-mix(in oklab, var(--danger) 85%, #000);
+  border: 1px solid color-mix(in oklab, var(--danger) 45%, var(--border));
+  padding: 8px 10px;
+  border-radius: 10px;
+}
+
+.section h2.sectionTitle {
+  margin: 0;
+}
