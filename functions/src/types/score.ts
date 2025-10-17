@@ -14,6 +14,7 @@ export type ScoreDoc = {
   audio?: {
     path: string; // Firebase Storage path, e.g., events/{eventId}/performances/{performanceId}/judges/{uid}/comment.webm
     durationSec?: number;
+    offsetMs?: number; // start offset relative to performance.startedAt (milliseconds)
     mime?: string;
     size?: number; // bytes
   };

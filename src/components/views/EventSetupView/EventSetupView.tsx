@@ -6,6 +6,7 @@ import type {Category, Performance} from "@/api/events.request";
 import { getVideoUploadUrl } from "@/api/events.request";
 import Skeleton from "@/components/ui/Skeleton/Skeleton";
 import Button from "@/components/ui/Button";
+import { resetPerformancePassword } from "@/api/events.request";
 import Loader from "@/components/widgets/Loader/Loader";
 import Select from "@/components/ui/Select/Select";
 import classNames from "classnames";
@@ -107,6 +108,8 @@ export default function EventSetupView(props: EventSetupViewProps) {
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [statusText, setStatusText] = useState<string | null>(null);
+  const [resetPwdInput, setResetPwdInput] = useState("");
+  const [resetPwdLoading, setResetPwdLoading] = useState(false);
   const editingPerf = React.useMemo(() => props.performances.find(p => p.id === props.perfEditingId) || null, [props.performances, props.perfEditingId]);
   if (props.loading) {
     return <Loader text="Checking access"/>;
@@ -438,7 +441,20 @@ export default function EventSetupView(props: EventSetupViewProps) {
                 )}
               </div>
 
-              <form className={`${styles.form} ${styles.formInline}`} onSubmit={props.onPerformanceSubmit}>
+              <form className={`${styles.form} ${styles.formInline}`} onSubmit={async (e) => {
+                // Ensure manual password set is applied on Save when editing
+                try {
+                  if (props.eventId && props.perfEditingId && resetPwdInput.trim()) {
+                    await resetPerformancePassword(props.eventId, props.perfEditingId, { newGroupPasswordPlain: resetPwdInput.trim() });
+                    toast.success("Group password updated");
+                    setResetPwdInput("");
+                  }
+                } catch (err) {
+                  toast.error((err as Error)?.message || "Failed to update password");
+                } finally {
+                  await props.onPerformanceSubmit(e);
+                }
+              }}>
                 <div className={styles.grid}>
                   <div className={styles.field}>
                     <label className={styles.label} htmlFor="perfName">Name</label>
@@ -462,6 +478,41 @@ export default function EventSetupView(props: EventSetupViewProps) {
                     <input id="perfStart" type="number" min={0} className={styles.input} value={props.perfVideoStart}
                            onChange={(e) => props.onPerfVideoStart(e.target.value)}/>
                   </div>
+                  {/* Group password reset (edit mode) */}
+                  {props.eventId && props.perfEditingId && (
+                    <div className={styles.field}>
+                      <label className={styles.label} htmlFor="perfNewPwd">New group password</label>
+                      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                        <input
+                          id="perfNewPwd"
+                          type="text"
+                          className={styles.input}
+                          placeholder="Enter new group password"
+                          value={resetPwdInput}
+                          onChange={(e) => setResetPwdInput(e.target.value)}
+                        />
+                        <Button
+                          type="button"
+                          disabled={resetPwdLoading || !resetPwdInput.trim()}
+                          onClick={async () => {
+                            if (!props.eventId || !props.perfEditingId) return;
+                            setResetPwdLoading(true);
+                            try {
+                              await resetPerformancePassword(props.eventId, props.perfEditingId, { newGroupPasswordPlain: resetPwdInput.trim() });
+                              toast.success("Group password updated");
+                              setResetPwdInput("");
+                            } catch (e) {
+                              toast.error((e as Error)?.message || "Failed to reset password");
+                            } finally {
+                              setResetPwdLoading(false);
+                            }
+                          }}
+                        >
+                          {resetPwdLoading ? "Saving…" : "Set password"}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                   {props.eventId && props.perfEditingId && (
                     <div className={classNames(styles.field, styles.fieldNarrow)}>
                       <label className={styles.label}>Video upload (alternative to URL)</label>

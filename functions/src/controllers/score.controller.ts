@@ -20,6 +20,7 @@ const scoreInputSchema = z.object({
   audio: z.object({
     path: z.string().min(1),
     durationSec: z.number().nonnegative().optional(),
+    offsetMs: z.number().int().min(0).optional(),
     mime: z.string().optional(),
     size: z.number().int().nonnegative().optional(),
   }).optional(),

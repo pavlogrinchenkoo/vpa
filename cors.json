@@ -3,6 +3,23 @@
     "origin": [
       "http://localhost:3000",
       "http://localhost:3001",
+      "http://192.168.0.215:3001",
+      "https://your-prod-host"
+    ],
+    "method": ["GET", "HEAD", "OPTIONS"],
+    "responseHeader": [
+      "Content-Type",
+      "Content-Length",
+      "Accept-Ranges",
+      "Content-Range"
+    ],
+    "maxAgeSeconds": 3600
+  },
+  {
+    "origin": [
+      "http://localhost:3000",
+      "http://localhost:3001",
+      "http://192.168.0.215:3001",
       "https://your-prod-host"
     ],
     "method": ["PUT", "OPTIONS"],

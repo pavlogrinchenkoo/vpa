@@ -379,7 +379,7 @@ export type ScoreSubmitItem = { categoryId: string; score: number; comment?: str
 export type ScoreSubmitRequest = {
   items: ScoreSubmitItem[];
   comment?: string;
-  audio?: { path: string; durationSec?: number; mime?: string; size?: number };
+  audio?: { path: string; durationSec?: number; offsetMs?: number; mime?: string; size?: number };
 };
 
 export async function submitPerformanceScores(
@@ -560,9 +560,125 @@ export async function getLeaderboardFull(
   );
 }
 
+export async function recomputeEventResults(eventId: string): Promise<RecomputeEventResultsResponse> {
+  return request.post<RecomputeEventResultsResponse, undefined>(
+    `/events/${encodeURIComponent(eventId)}/recompute-results`
+  );
+}
+
 export async function exportEventExcel(eventId: string): Promise<ExportExcelResponse> {
   return request.post<ExportExcelResponse, undefined>(
     `/events/${encodeURIComponent(eventId)}/export-excel`
+  );
+}
+
+// --- Participant endpoints ---
+export type ParticipantVerifyResponse = {
+  performanceId: string;
+  token: string;
+  released: boolean;
+  status: "Pending" | "In Progress" | "Evaluated";
+};
+
+export async function verifyGroupCode(eventId: string, code: string): Promise<ParticipantVerifyResponse> {
+  return request.post<ParticipantVerifyResponse, { code: string }>(
+    `/events/${encodeURIComponent(eventId)}/verify-group-code`,
+    { code },
+    { skipAuth: true }
+  );
+}
+
+export type ParticipantSummaryResponse = {
+  event: { id: string; title: string; date: string };
+  performance: {
+    id: string;
+    name: string;
+    classification: string | null;
+    released: boolean;
+    videoUrl: string | null;
+    videoStartTs: number | null;
+  };
+  categories: Array<{
+    categoryId: string;
+    categoryName: string;
+    color: string;
+    weight: number;
+    weightDisplay: string;
+    blockId: string | null;
+    judgeId: string | null;
+    judgeDisplayName: string | null;
+    score: number | null;
+    weighted: number | null;
+  }>;
+  blocks?: Record<string, number>;
+  total: number;
+  computedAt: string;
+};
+
+export type ParticipantTimelineResponse = {
+  timeline: {
+    startedAt: string | null;
+    durationMs: number | null;
+    videoUrl: string | null;
+    videoStartTs: number | null;
+  };
+  judges: Array<{
+    judgeId: string;
+    judgeDisplayName: string | null;
+    color: string;
+    audio: { audioUrl: string | null; offsetMs: number; durationSec: number | null };
+    samples: Array<{ t: number; v: number }>;
+  }>;
+};
+
+export async function getParticipantSummary(
+  eventId: string,
+  performanceId: string,
+  token: string
+): Promise<ParticipantSummaryResponse> {
+  return request.get<ParticipantSummaryResponse>(
+    `/events/${encodeURIComponent(eventId)}/participant/${encodeURIComponent(performanceId)}/summary`,
+    undefined,
+    { skipAuth: true, headers: { Authorization: `Bearer ${token}` } }
+  );
+}
+
+export async function getParticipantTimeline(
+  eventId: string,
+  performanceId: string,
+  token: string
+): Promise<ParticipantTimelineResponse> {
+  return request.get<ParticipantTimelineResponse>(
+    `/events/${encodeURIComponent(eventId)}/participant/${encodeURIComponent(performanceId)}/timeline`,
+    undefined,
+    { skipAuth: true, headers: { Authorization: `Bearer ${token}` } }
+  );
+}
+
+// --- Participant: per-performance password verification ---
+export type VerifyPerformancePasswordResponse = { access: string; tokenType: "group"; expiresIn: number };
+export async function verifyPerformancePassword(
+  eventId: string,
+  performanceId: string,
+  groupPasswordPlain: string
+): Promise<VerifyPerformancePasswordResponse> {
+  return request.post<VerifyPerformancePasswordResponse, { groupPasswordPlain: string }>(
+    `/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/verify-password`,
+    { groupPasswordPlain },
+    { skipAuth: true }
+  );
+}
+
+// --- Host: reset performance password (during edit) ---
+export type ResetPerformancePasswordResponse = { success: boolean; newGroupPassword: string };
+export async function resetPerformancePassword(
+  eventId: string,
+  performanceId: string,
+  body: { newGroupPasswordPlain?: string; length?: number }
+): Promise<ResetPerformancePasswordResponse> {
+  return request.post<ResetPerformancePasswordResponse, { newGroupPasswordPlain?: string; length?: number }>(
+    `/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/reset-password`,
+    body
   );
 }
 
@@ -571,9 +687,3 @@ export type RecomputeEventResultsResponse = {
   recomputed: number; // number of performances reprocessed
   leaderboard: number; // number of leaderboard entries updated
 };
-
-export async function recomputeEventResults(eventId: string): Promise<RecomputeEventResultsResponse> {
-  return request.post<RecomputeEventResultsResponse, undefined>(
-    `/events/${encodeURIComponent(eventId)}/recompute-results`
-  );
-}

@@ -11,9 +11,10 @@ type Props = {
   onSelect?: (id: string) => void;
   onOpenResults?: (id: string) => void;
   onToggleRelease?: (id: string, next: boolean) => void;
+  onOpenParticipant?: () => void; // open group code entry for participants
 };
 
-export default function PerformancesList({ items, currentId, onSelect, onOpenResults, onToggleRelease }: Props) {
+export default function PerformancesList({ items, currentId, onSelect, onOpenResults, onToggleRelease, onOpenParticipant }: Props) {
   const [confirm, setConfirm] = useState<{ open: boolean; id: string | null; next: boolean; loading: boolean }>({ open: false, id: null, next: true, loading: false });
   if (!items.length) return <div className={styles.empty}>No performances</div>;
   return (
@@ -47,6 +48,8 @@ export default function PerformancesList({ items, currentId, onSelect, onOpenRes
                   {p.status === "Evaluated" && (
                     <>
                       <Button variant="ghost" onClick={() => onOpenResults?.(p.id)}>Results</Button>
+                      {/* Open participant access page to enter group code */}
+                      <Button variant="ghost" onClick={() => onOpenParticipant?.()}>Ввести код</Button>
                       {p.released ? (
                         <Button variant="ghost" onClick={() => setConfirm({ open: true, id: p.id, next: false, loading: false })}>Hide results</Button>
                       ) : (

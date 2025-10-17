@@ -4,7 +4,7 @@ import {z} from "zod";
 import {withErrorHandling, createValidationOptions} from "../utils/controller-wrapper.js";
 import {AppError} from "../utils/errors.js";
 import {assertHost, assertStatus} from "../utils/assert.js";
-import {serverTimestamp} from "../utils/firestore.js";
+import {serverTimestamp, resultDoc, leaderboardDoc, samplesRootCol, judgeStatusCol, pingsCol} from "../utils/firestore.js";
 import type {Performance} from "../types/event.js";
 import {PerformanceModel} from "../models/performances.js";
 import {hashPassword, verifyPassword as verifyPwd} from "../services/hash.service.js";
@@ -269,8 +269,8 @@ export class PerformanceController {
       await assertHost(eventId, req.user.uid);
 
       const schema = z.object({
-        newGroupPasswordPlain: z.string().min(6).max(64).optional(),
-        length: z.number().int().min(6).max(32).optional(),
+        newGroupPasswordPlain: z.string().min(2).max(64).optional(),
+        length: z.number().int().min(2).max(32).optional(),
       });
       const {newGroupPasswordPlain, length} = schema.parse(req.body || {});
 
@@ -309,6 +309,49 @@ export class PerformanceController {
         const bucketName = process.env.FB_STORAGE_BUCKET || clientCfg.storageBucket || `${proj}.appspot.com`;
         const bucket = admin.storage().bucket(bucketName);
         await bucket.deleteFiles({ prefix: `events/${eventId}/performances/${performanceId}/` });
+      } catch {
+        // ignore cleanup errors
+      }
+
+      // Firestore cleanup: materialized results, leaderboard, and subcollections under performance
+      try {
+        // Remove materialized docs
+        await Promise.all([
+          resultDoc(eventId, performanceId).delete().catch(() => {}),
+          leaderboardDoc(eventId, performanceId).delete().catch(() => {}),
+        ]);
+
+        // Remove judge status docs
+        const jsSnap = await judgeStatusCol(eventId, performanceId).get();
+        if (!jsSnap.empty) {
+          const b = admin.firestore().batch();
+          jsSnap.docs.forEach((d) => b.delete(d.ref));
+          await b.commit();
+        }
+
+        // Remove ping docs
+        const pSnap = await pingsCol(eventId, performanceId).get();
+        if (!pSnap.empty) {
+          const b2 = admin.firestore().batch();
+          pSnap.docs.forEach((d) => b2.delete(d.ref));
+          await b2.commit();
+        }
+
+        // Remove samples chunks per judge and the judge nodes
+        const sSnap = await samplesRootCol(eventId, performanceId).get();
+        for (const jd of sSnap.docs) {
+          try {
+            const chunks = await jd.ref.collection("chunks").get();
+            if (!chunks.empty) {
+              const b3 = admin.firestore().batch();
+              chunks.docs.forEach((cd) => b3.delete(cd.ref));
+              await b3.commit();
+            }
+          } catch {
+            // ignore
+          }
+          try { await jd.ref.delete(); } catch { /* ignore */ }
+        }
       } catch {
         // ignore cleanup errors
       }

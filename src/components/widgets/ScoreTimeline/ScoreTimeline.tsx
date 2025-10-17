@@ -32,6 +32,14 @@ type Props = {
   xMax?: number;
   // Hide vertical cursor line
   hideCursorLine?: boolean;
+  // If true, draw the cursor at current time (nowSec) and reveal lines up to that point (useful for absolute alignment with media timeline)
+  cursorAtNow?: boolean;
+  // If true, do not animate view window towards nowSec — snap immediately (useful to reflect instant seeks)
+  followNowStrict?: boolean;
+  // Revision tick: when changed, snap view window to nowSec immediately once
+  snapRev?: number;
+  // Hide bottom legend for multi-series mode
+  hideLegend?: boolean;
 };
 
 function useMeasure<T extends HTMLElement>() {
@@ -103,6 +111,10 @@ export default function ScoreTimeline({
                                         hideHeadTime = false,
                                         xMax = 0,
                                         hideCursorLine = false,
+                                        cursorAtNow = false,
+                                        followNowStrict = false,
+                                        snapRev = 0,
+                                        hideLegend = false,
                                       }: Props) {
   const uid = React.useId();
   const { ref, rect } = useMeasure<HTMLDivElement>();
@@ -111,7 +123,7 @@ export default function ScoreTimeline({
   const m = { top: 10, right: 12, bottom: 28, left: 36 };
   const iw = Math.max(10, w - m.left - m.right);
   const ih = Math.max(10, h - m.top - m.bottom);
-  const xCursor = (xMode === "absolute" || xMode === "normalized") ? (m.left + iw) : (m.left + iw / 2);
+  // xCursor is computed later after x() is defined
 
   const isMulti = Array.isArray(series) && series.length > 0;
   const isMinimalNormalizedSingle = minimal && xMode === "normalized" && !isMulti;
@@ -133,6 +145,7 @@ export default function ScoreTimeline({
   React.useEffect(() => {
     if (isMinimalNormalizedSingle) { setViewNow(100); return; }
     if (isAbsolute) { setViewNow(Math.max(0, xMax)); return; }
+    if (followNowStrict) { setViewNow(nowSec); return; }
     let raf = 0;
     const from = viewNow;
     const to = nowSec;
@@ -147,7 +160,13 @@ export default function ScoreTimeline({
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [nowSec, isMinimalNormalizedSingle, isAbsolute, xMax]);
+  }, [nowSec, isMinimalNormalizedSingle, isAbsolute, xMax, followNowStrict]);
+
+  // Snap immediately when snapRev changes (e.g., user seek)
+  React.useEffect(() => {
+    if (isMinimalNormalizedSingle || isAbsolute) return;
+    if (snapRev > 0) setViewNow(nowSec);
+  }, [snapRev, nowSec, isMinimalNormalizedSingle, isAbsolute]);
 
   const [viewVal, setViewVal] = React.useState(currentValue);
   React.useEffect(() => {
@@ -322,11 +341,21 @@ export default function ScoreTimeline({
     }
   }, [isMulti, series, points, initial, viewNow, viewVal, x, y, windowSec]);
 
+  // Compute cursor x position (either at 'nowSec' or default at the right edge)
+  const xCursor = cursorAtNow ? x(nowSec) : ((xMode === "absolute" || xMode === "normalized") ? (m.left + iw) : (m.left + iw / 2));
   const clipW = Math.max(0, xCursor - m.left);
 
   // Multi-series ticks (separate names to avoid conflicts)
   const yTicksM = [min, min + 25, min + 50, min + 75, max].filter((v, i, a) => v >= min && v <= max && a.indexOf(v) === i);
   const xTicksM = (() => {
+    if (isAbsolute) {
+      const total = Math.max(0, xMax);
+      const step = total <= 180 ? 30 : 60;
+      const arr: number[] = [];
+      for (let t = 0; t <= total; t += step) arr.push(t);
+      if (arr[arr.length - 1] !== total) arr.push(total);
+      return arr;
+    }
     const step = windowSec <= 180 ? 30 : 60;
     const arr: number[] = [];
     const firstTick = Math.ceil(leftT / step) * step;
@@ -354,7 +383,26 @@ export default function ScoreTimeline({
         if (next) return next.v;
         return initial;
       })();
-      // Compute value at right edge (viewNow) so the line reaches the vertical cursor
+      // Compute value at cursor time (either 'nowSec' or 'rightT' depending on cursorAtNow)
+      const tCursor = cursorAtNow ? nowSec : rightT;
+      let prevC: ScorePoint | null = null;
+      for (let k = seeded.length - 1; k >= 0; k--) {
+        if (seeded[k].t <= tCursor) { prevC = seeded[k]; break; }
+      }
+      let nextC: ScorePoint | null = null;
+      for (let k = 0; k < seeded.length; k++) {
+        if (seeded[k].t >= tCursor) { nextC = seeded[k]; break; }
+      }
+      const vAnchorCursor = (() => {
+        if (prevC && nextC && nextC.t !== prevC.t) {
+          const r = (tCursor - prevC.t) / (nextC.t - prevC.t);
+          return prevC.v + (nextC.v - prevC.v) * r;
+        }
+        if (prevC) return prevC.v;
+        if (nextC) return nextC.v;
+        return initial;
+      })();
+      // Compute value at right edge to extend the line to the cursor/right boundary
       let prevR: ScorePoint | null = null;
       for (let k = seeded.length - 1; k >= 0; k--) {
         if (seeded[k].t <= rightT) { prevR = seeded[k]; break; }
@@ -380,7 +428,7 @@ export default function ScoreTimeline({
       const areaD = scaled.length
         ? `${lineD} L ${scaled[scaled.length - 1][0]} ${baseY} L ${scaled[0][0]} ${baseY} Z`
         : "";
-      const yNow = y(vAnchorRight);
+      const yNow = y(vAnchorCursor);
       return { i, color: s.color, label: s.label, scaled, lineD, areaD, yNow };
   });
 
@@ -433,22 +481,23 @@ export default function ScoreTimeline({
             <line className={styles.cursorLine} x1={xCursor} y1={m.top} x2={xCursor} y2={h - m.bottom} />
           )}
         </svg>
-
-        <div className={styles.legend}>
-          <div className={styles.legendList}>
-            {(series || []).map((s, i) => (
-              <button
-                key={i}
-                type="button"
-                className={visibleArr[i] ? styles.legendBtn : styles.legendBtnOff}
-                onClick={() => setVisibleArr((arr) => arr.map((v, k) => (k === i ? !v : v)))}
-              >
-                <span className={styles.legendSwatch} style={{ background: s.color, boxShadow: `0 0 0 2px ${s.color}33` }} />
-                <span className={styles.legendLabel}>{s.label}</span>
-              </button>
-            ))}
+        {!hideLegend && (
+          <div className={styles.legend}>
+            <div className={styles.legendList}>
+              {(series || []).map((s, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  className={visibleArr[i] ? styles.legendBtn : styles.legendBtnOff}
+                  onClick={() => setVisibleArr((arr) => arr.map((v, k) => (k === i ? !v : v)))}
+                >
+                  <span className={styles.legendSwatch} style={{ background: s.color, boxShadow: `0 0 0 2px ${s.color}33` }} />
+                  <span className={styles.legendLabel}>{s.label}</span>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     ) : (
       <div ref={ref} className={styles.root}>

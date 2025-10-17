@@ -20,9 +20,11 @@ export const SSE_PRESENCE_TTL_SEC: number = toInt(process.env.SSE_PRESENCE_TTL_S
  * Falls back to existing ALLOWED_ORIGINS if provided, otherwise common localhost dev hosts.
  */
 export const getAllowedOrigins = (): string[] => {
+  // Always allow override via env in any environment
+  const raw = process.env.ALLOWED_ORIGINS?.trim();
+  if (raw) return raw.split(",").map((s) => s.trim()).filter(Boolean);
+
   if (process.env.NODE_ENV === "production") {
-    const raw = process.env.ALLOWED_ORIGINS?.trim();
-    if (raw) return raw.split(",").map((s) => s.trim()).filter(Boolean);
     return ["https://yourdomain.com"]; // conservative default
   }
   return [
@@ -30,6 +32,7 @@ export const getAllowedOrigins = (): string[] => {
     "http://localhost:3001",
     "http://localhost:3002",
     "http://127.0.0.1:3000",
+    "http://192.168.0.215:3001",
   ];
 };
 

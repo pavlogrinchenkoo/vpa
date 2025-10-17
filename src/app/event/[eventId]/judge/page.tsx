@@ -252,11 +252,17 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
           noiseSuppression: true,
           echoCancellation: true,
           autoGainControl: true,
-          sampleRate: 16000,
         } as MediaTrackConstraints,
       });
-      const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "audio/webm";
-      const mr = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 16000 });
+      // Prefer Safari-friendly AAC; then fall back to WebM/Opus
+      const preferred: string[] = [
+        "audio/mp4;codecs=aac",
+        "audio/mp4",
+        "audio/webm;codecs=opus",
+        "audio/webm",
+      ];
+      const mime = preferred.find((m) => (window as any).MediaRecorder?.isTypeSupported?.(m)) || "audio/webm";
+      const mr = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 96000 });
       audioChunksRef.current = [];
       mr.ondataavailable = (ev) => {
         if (ev.data && ev.data.size > 0 && !mutedRef.current) audioChunksRef.current.push(ev.data);
@@ -268,7 +274,8 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
         void uploadAudio(blob);
         stream.getTracks().forEach((t) => t.stop());
       };
-      mr.start(3000);
+      // Larger timeslice reduces chunking overhead
+      mr.start(4000);
       mediaRecRef.current = mr;
       setRecording(true);
       setRecordSec(0);

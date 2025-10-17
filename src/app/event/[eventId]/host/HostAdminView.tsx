@@ -308,6 +308,10 @@ export default function HostAdminView(props: HostAdminViewProps) {
                 onSelect={onSelectPerformance}
                 onOpenResults={onOpenResults}
                 onToggleRelease={onToggleRelease}
+                onOpenParticipant={() => {
+                  // Open participant code entry page for this event
+                  window.location.href = `/event/${encodeURIComponent(eventId)}/participant`;
+                }}
               />
             </div>
           </section>

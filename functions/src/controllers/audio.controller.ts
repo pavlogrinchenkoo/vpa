@@ -32,6 +32,15 @@ export class AudioController {
     return process.env.FB_STORAGE_BUCKET || clientCfg.storageBucket || `${proj}.appspot.com`;
   }
 
+  private extFromMime(mime: string): string {
+    const m = (mime || "").toLowerCase();
+    if (m.includes("audio/webm")) return "webm";
+    if (m.includes("audio/ogg") || m.includes("audio/oga")) return "ogg";
+    if (m.includes("audio/mpeg") || m.includes("audio/mp3")) return "mp3";
+    if (m.includes("audio/mp4") || m.includes("aac")) return "m4a"; // mp4 container with AAC
+    return "webm";
+  }
+
   uploadUrl = withErrorHandling(
     async (req: Request, res: Response): Promise<void> => {
       const {eventId, performanceId} = req.params as {eventId: string; performanceId: string};
@@ -52,7 +61,8 @@ export class AudioController {
 
       const bucketName = this.resolveBucketName();
       const bucket = admin.storage().bucket(bucketName);
-      const path = `events/${eventId}/performances/${performanceId}/judges/${uid}/comment.webm`;
+      const ext = this.extFromMime(mime);
+      const path = `events/${eventId}/performances/${performanceId}/judges/${uid}/comment.${ext}`;
       const file = bucket.file(path);
       const expiresInSec = 10 * 60; // 10 minutes
       const [url] = await file.getSignedUrl({

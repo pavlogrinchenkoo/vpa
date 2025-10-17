@@ -9,6 +9,8 @@ import {videoController} from "../controllers/video.controller.js";
 import {resultsController} from "../controllers/results.controller.js";
 import {blocksController} from "../controllers/blocks.controller.js";
 import {authenticateBearer, optionalAuth} from "../middleware/auth.js";
+import {participantController} from "../controllers/participant.controller.js";
+import {participantAccess} from "../middleware/participantAccess.js";
 
 const router = Router();
 
@@ -1091,6 +1093,118 @@ router.get("/:eventId/performances/:performanceId/samples", authenticateBearer, 
  *         description: Not found
  */
 router.get("/:eventId/results/:performanceId", optionalAuth, resultsController.getPerformanceResult);
+
+/**
+ * @swagger
+ * /events/{eventId}/verify-group-code:
+ *   post:
+ *     summary: Verify group code and issue short-lived participant token
+ *     description: Returns performanceId and a short-lived token for accessing the participant package. No Firestore reads on client.
+ *     tags: [Events, Participant]
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [code]
+ *             properties:
+ *               code:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Verified
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 performanceId:
+ *                   type: string
+ *                 token:
+ *                   type: string
+ *                 released:
+ *                   type: boolean
+ *                 status:
+ *                   type: string
+ *                   enum: ["Pending", "In Progress", "Evaluated"]
+ *       401:
+ *         description: invalid_code
+ *       404:
+ *         description: Event not found
+ */
+router.post("/:eventId/verify-group-code", participantController.verifyGroupCode);
+
+/**
+ * @swagger
+ * /events/{eventId}/participant/{performanceId}/summary:
+ *   get:
+ *     summary: Participant Results Summary
+ *     description: Requires group access token. Provide token in Authorization: Bearer <token> or as ?access=.
+ *     tags: [Events, Participant]
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Summary payload
+ *       401:
+ *         description: expired_token
+ *       403:
+ *         description: not_evaluated | not_released
+ *       404:
+ *         description: Event or performance not found
+ */
+router.get("/:eventId/participant/:performanceId/summary", participantAccess, participantController.getSummary);
+
+/**
+ * @swagger
+ * /events/{eventId}/participant/{performanceId}/timeline:
+ *   get:
+ *     summary: Participant Timeline (video/audio/samples sync info)
+ *     description: Requires group access token. Provides startedAt, durationMs, optional video info, judge audio meta (audioUrl, offsetMs, durationSec) and downsampled slider samples.
+ *     tags: [Events, Participant]
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Timeline payload
+ *       401:
+ *         description: expired_token
+ *       403:
+ *         description: not_evaluated | not_released
+ *       404:
+ *         description: Event or performance not found
+ */
+router.get("/:eventId/participant/:performanceId/timeline", participantAccess, participantController.getTimeline);
+
+// Participant access: verify group code and fetch results/timeline with short-lived token
+router.post("/:eventId/verify-group-code", participantController.verifyGroupCode);
+router.get("/:eventId/participant/:performanceId/summary", participantAccess, participantController.getSummary);
+router.get("/:eventId/participant/:performanceId/timeline", participantAccess, participantController.getTimeline);
 
 /**
  * @swagger
