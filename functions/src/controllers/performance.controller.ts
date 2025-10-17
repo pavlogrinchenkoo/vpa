@@ -1,4 +1,5 @@
 import type {Request, Response} from "express";
+import admin from "firebase-admin";
 import {z} from "zod";
 import {withErrorHandling, createValidationOptions} from "../utils/controller-wrapper.js";
 import {AppError} from "../utils/errors.js";
@@ -12,6 +13,7 @@ import {signGroupAccess} from "../services/token.service.js";
 import {CategoryModel} from "../models/categories.js";
 import {ScoreModel} from "../models/scores.js";
 import {ResultsService} from "../services/results.service.js";
+import { getFirebaseClientConfig } from "../config/firebase.js";
 
 const addPerformanceSchema = z.object({
   name: z.string().min(1).max(200),
@@ -62,12 +64,20 @@ export class PerformanceController {
       const {name, groupPasswordPlain, videoUrl, videoStartTs, classification, location} = req.body as z.infer<typeof addPerformanceSchema>;
       const groupPasswordHash = await hashPassword(groupPasswordPlain);
 
+      // Decide videoStartTs default:
+      // - If a video URL is provided (string), default start to 0 unless an explicit number is provided
+      // - If no video URL, keep start as provided number or null when omitted/empty
+      const hasVideo = typeof videoUrl === "string" && videoUrl.length > 0;
+      const finalVideoStartTs: number | null = hasVideo
+        ? (typeof videoStartTs === "number" ? videoStartTs : 0)
+        : (typeof videoStartTs === "number" ? videoStartTs : null);
+
       const payload: Omit<Performance, "id" | "createdAt" | "updatedAt"> = {
         name,
         status: "Pending",
         groupPasswordHash,
         videoUrl: videoUrl ?? null,
-        videoStartTs: videoStartTs ?? null,
+        videoStartTs: finalVideoStartTs,
         startedAt: null,
         evaluatedAt: null,
         released: false,
@@ -93,13 +103,23 @@ export class PerformanceController {
       await assertHost(eventId, req.user.uid);
 
       const {name, videoUrl, videoStartTs, classification, location} = req.body as z.infer<typeof updatePerformanceSchema>;
-      const payload: Partial<Performance> = {
-        name,
-        videoUrl: videoUrl ?? undefined,
-        videoStartTs: videoStartTs ?? undefined,
-        classification: (typeof classification === "undefined" ? undefined : (classification ?? null)),
-        location: (typeof location === "undefined" ? undefined : (location ?? null)),
-      };
+      // Build payload without any undefined fields (Firestore Update() does not accept undefined)
+      const payload: Partial<Performance> = {};
+      if (typeof name !== "undefined") payload.name = name;
+      // videoUrl: allow string or null (to clear); omit if undefined
+      if (typeof videoUrl !== "undefined") payload.videoUrl = videoUrl ?? null;
+      // videoStartTs: default to 0 when a (new) videoUrl string is provided but start is missing or null
+      if (typeof videoStartTs !== "undefined") {
+        if ((videoStartTs === null || Number.isNaN(videoStartTs as any)) && typeof videoUrl === "string" && videoUrl.length > 0) {
+          payload.videoStartTs = 0;
+        } else {
+          payload.videoStartTs = videoStartTs as number | null;
+        }
+      } else if (typeof videoUrl !== "undefined" && typeof videoUrl === "string" && videoUrl.length > 0) {
+        payload.videoStartTs = 0;
+      }
+      if (typeof classification !== "undefined") payload.classification = classification ?? null;
+      if (typeof location !== "undefined") payload.location = location ?? null;
 
       const updated = await this.model.update(eventId, performanceId, payload);
       if (!updated) throw new AppError("Performance not found", 404, "PERFORMANCE_NOT_FOUND");
@@ -282,6 +302,16 @@ export class PerformanceController {
 
       const ok = await this.model.delete(eventId, performanceId);
       if (!ok) throw new AppError("Performance not found", 404, "PERFORMANCE_NOT_FOUND");
+      // Best-effort: remove all Storage files under this performance (video, judges' audio, etc.)
+      try {
+        const clientCfg = getFirebaseClientConfig();
+        const proj = process.env.GCLOUD_PROJECT || process.env.FB_PROJECT_ID || clientCfg.projectId;
+        const bucketName = process.env.FB_STORAGE_BUCKET || clientCfg.storageBucket || `${proj}.appspot.com`;
+        const bucket = admin.storage().bucket(bucketName);
+        await bucket.deleteFiles({ prefix: `events/${eventId}/performances/${performanceId}/` });
+      } catch {
+        // ignore cleanup errors
+      }
       res.status(200).json({success: true});
     },
     createValidationOptions(

@@ -6,7 +6,11 @@
       "https://your-prod-host"
     ],
     "method": ["PUT", "OPTIONS"],
-    "responseHeader": ["Content-Type", "x-goog-resumable"],
+    "responseHeader": [
+      "Content-Type",
+      "x-goog-resumable",
+      "x-goog-meta-firebaseStorageDownloadTokens"
+    ],
     "maxAgeSeconds": 3600
   }
 ]

@@ -5,6 +5,7 @@ import {performanceController} from "../controllers/performance.controller.js";
 import {scoreController} from "../controllers/score.controller.js";
 import {samplesController} from "../controllers/samples.controller.js";
 import {audioController} from "../controllers/audio.controller.js";
+import {videoController} from "../controllers/video.controller.js";
 import {resultsController} from "../controllers/results.controller.js";
 import {blocksController} from "../controllers/blocks.controller.js";
 import {authenticateBearer, optionalAuth} from "../middleware/auth.js";
@@ -163,6 +164,39 @@ router.get("/:eventId", authenticateBearer, eventController.details);
  *         description: Internal server error
  */
 router.patch("/:eventId", authenticateBearer, eventController.patchEvent);
+
+/**
+ * @swagger
+ * /events/{eventId}:
+ *   delete:
+ *     summary: Delete event (host-only)
+ *     description: Deletes the event, all categories, all performances with their scores, and all Storage files under events/{eventId}/.
+ *     tags: [Events]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Deleted
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/SuccessResponse'
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Forbidden
+ *       404:
+ *         description: Event not found
+ *       500:
+ *         description: Internal server error
+ */
+router.delete("/:eventId", authenticateBearer, eventController.deleteEvent);
 
 /**
  * @swagger
@@ -1206,7 +1240,6 @@ router.post("/:eventId/performances/:performanceId/audio/upload-url", authentica
  *         description: Deleted (idempotent)
  *       401:
  *         description: Unauthorized
- *       403:
  *         description: Forbidden
  *       404:
  *         description: Event or performance not found
@@ -1215,11 +1248,13 @@ router.post("/:eventId/performances/:performanceId/audio/delete", authenticateBe
 
 /**
  * @swagger
- * /events/{eventId}/performances/{performanceId}/verify-password:
+ * /events/{eventId}/performances/{performanceId}/video/upload-url:
  *   post:
- *     summary: Verify group password and issue short-lived access token
- *     description: Public endpoint. Verifies provided groupPasswordPlain and returns a short-lived access token.
- *     tags: [Events, Performances]
+ *     summary: Issue a signed URL for video upload (host-only)
+ *     description: Returns a GCS signed PUT URL and storage path for uploading the performance video. Host-only.
+ *     tags: [Events, Video]
+ *     security:
+ *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: eventId
@@ -1236,21 +1271,82 @@ router.post("/:eventId/performances/:performanceId/audio/delete", authenticateBe
  *       content:
  *         application/json:
  *           schema:
- *             $ref: '#/components/schemas/VerifyPasswordRequest'
+ *             type: object
+ *             properties:
+ *               mime:
+ *                 type: string
+ *                 example: video/mp4
+ *               size:
+ *                 type: integer
+ *                 description: File size in bytes (for validation against limits)
  *     responses:
  *       200:
- *         description: Group access token issued
+ *         description: Signed URL issued
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/VerifyPasswordResponse'
+ *               type: object
+ *               properties:
+ *                 url:
+ *                   type: string
+ *                 path:
+ *                   type: string
+ *                 expiresIn:
+ *                   type: integer
+ *                 downloadUrl:
+ *                   type: string
+ *                 token:
+ *                   type: string
  *       401:
- *         description: Invalid group password
+ *         description: Unauthorized
+ *       403:
+ *         description: Host only
  *       404:
- *         description: Performance not found
- *       500:
- *         description: Internal server error
+ *         description: Event or performance not found
  */
+router.post("/:eventId/performances/:performanceId/video/upload-url", authenticateBearer, videoController.uploadUrl);
+
+/**
+ * @swagger
+ * /events/{eventId}/performances/{performanceId}/video/delete:
+ *   post:
+ *     summary: Delete previously uploaded video (host-only)
+ *     tags: [Events, Video]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [path]
+ *             properties:
+ *               path:
+ *                 type: string
+ *                 description: Storage path to delete
+ *     responses:
+ *       200:
+ *         description: Deleted (idempotent)
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Host only
+ *       404:
+ *         description: Event or performance not found
+ */
+router.post("/:eventId/performances/:performanceId/video/delete", authenticateBearer, videoController.delete);
 router.post("/:eventId/performances/:performanceId/verify-password", performanceController.verifyPassword);
 
 /**

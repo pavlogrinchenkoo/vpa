@@ -1,12 +1,15 @@
 import * as React from "react";
+import { useRef, useState } from "react";
 // Reuse page styles to keep consistent look-and-feel
 import styles from "@/app/events/create/page.module.scss";
 import type {Category, Performance} from "@/api/events.request";
+import { getVideoUploadUrl } from "@/api/events.request";
 import Skeleton from "@/components/ui/Skeleton/Skeleton";
 import Button from "@/components/ui/Button";
 import Loader from "@/components/widgets/Loader/Loader";
 import Select from "@/components/ui/Select/Select";
 import classNames from "classnames";
+import { useToast } from "@/components/toast/ToastProvider";
 
 export type EventSetupViewProps = {
   // mode
@@ -99,6 +102,12 @@ export type EventSetupViewProps = {
 
 export default function EventSetupView(props: EventSetupViewProps) {
   const mode = props.mode ?? "create";
+  const toast = useToast();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [statusText, setStatusText] = useState<string | null>(null);
+  const editingPerf = React.useMemo(() => props.performances.find(p => p.id === props.perfEditingId) || null, [props.performances, props.perfEditingId]);
   if (props.loading) {
     return <Loader text="Checking access"/>;
   }
@@ -443,7 +452,7 @@ export default function EventSetupView(props: EventSetupViewProps) {
                              onChange={(e) => props.onPerfPassword(e.target.value)}/>
                     </div>
                   )}
-                  <div className={styles.field}>
+                  <div className={classNames(styles.field, styles.fieldNarrow)}>
                     <label className={styles.label} htmlFor="perfVideo">Video URL (optional)</label>
                     <input id="perfVideo" className={styles.input} value={props.perfVideoUrl}
                            onChange={(e) => props.onPerfVideoUrl(e.target.value)}/>
@@ -453,6 +462,99 @@ export default function EventSetupView(props: EventSetupViewProps) {
                     <input id="perfStart" type="number" min={0} className={styles.input} value={props.perfVideoStart}
                            onChange={(e) => props.onPerfVideoStart(e.target.value)}/>
                   </div>
+                  {props.eventId && props.perfEditingId && (
+                    <div className={classNames(styles.field, styles.fieldNarrow)}>
+                      <label className={styles.label}>Video upload (alternative to URL)</label>
+                      <div className={styles.uploader}>
+                        <div className={styles.uploaderRow}>
+                          <Button type="button" onClick={() => fileInputRef.current?.click()} disabled={uploading}>
+                            {uploading ? "Uploading…" : "Choose file"}
+                          </Button>
+                          <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="video/mp4,video/webm,video/ogg,video/quicktime"
+                            style={{ display: "none" }}
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              const allowed = new Set(["video/mp4", "video/webm", "video/ogg", "video/quicktime"]);
+                              if (!allowed.has(file.type)) {
+                                toast.error("Unsupported file type. Allowed: MP4, WebM, OGG, MOV.");
+                                e.currentTarget.value = "";
+                                return;
+                              }
+                              const maxMb = 1024;
+                              if (file.size > maxMb * 1024 * 1024) {
+                                toast.error(`File too large. Max ${maxMb} MB.`);
+                                e.currentTarget.value = "";
+                                return;
+                              }
+                              try {
+                                if (!props.eventId || !props.perfEditingId) return;
+                                setUploading(true);
+                                setProgress(0);
+                                setStatusText("Preparing upload…");
+                                const { url, token, downloadUrl } = await getVideoUploadUrl(
+                                  props.eventId,
+                                  props.perfEditingId,
+                                  file.type,
+                                  file.size,
+                                );
+                                await new Promise<void>((resolve, reject) => {
+                                  const xhr = new XMLHttpRequest();
+                                  xhr.open("PUT", url, true);
+                                  xhr.setRequestHeader("Content-Type", file.type);
+                                  xhr.setRequestHeader("x-goog-meta-firebaseStorageDownloadTokens", token);
+                                  xhr.upload.onprogress = (ev) => {
+                                    if (ev.lengthComputable) {
+                                      const pct = Math.round((ev.loaded / ev.total) * 100);
+                                      setProgress(pct);
+                                      setStatusText(`Uploaded ${pct}%`);
+                                    }
+                                  };
+                                  xhr.onload = () => {
+                                    if (xhr.status >= 200 && xhr.status < 300) resolve();
+                                    else reject(new Error(`Upload failed with status ${xhr.status}`));
+                                  };
+                                  xhr.onerror = () => reject(new Error("Network error during upload"));
+                                  xhr.send(file);
+                                });
+                                setStatusText("Finalizing…");
+                                props.onPerfVideoUrl(downloadUrl);
+                                setStatusText("Video uploaded. Click \"Save\" to persist changes.");
+                                toast.success("Video uploaded. Don't forget to click Save.");
+                              } catch (err) {
+                                const msg = err instanceof Error ? err.message : "Failed to upload video";
+                                toast.error(msg);
+                                setStatusText(msg);
+                              } finally {
+                                setUploading(false);
+                                setTimeout(() => setStatusText(null), 4000);
+                                setProgress(0);
+                                if (e.currentTarget) e.currentTarget.value = "";
+                              }
+                            }}
+                          />
+                          {editingPerf?.videoUrl ? (
+                            <span className={styles.uploaderHint} title={editingPerf.videoUrl}>
+                              Current video: {editingPerf.videoUrl}
+                            </span>
+                          ) : (
+                            <span className={styles.uploaderHint}>Supported formats: MP4, WebM, OGG, MOV. Limit ~1GB.</span>
+                          )}
+                        </div>
+                        {uploading && (
+                          <div className={styles.progress}>
+                            <div className={styles.progressTrack}>
+                              <div className={styles.progressFill} style={{ width: `${progress}%` }} />
+                            </div>
+                            <div className={styles.progressText}>{statusText || `${progress}%`}</div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
                   <div className={styles.field}>
                     <label className={styles.label} htmlFor="perfClass">Classification (optional)</label>
                     <input id="perfClass" className={styles.input}
@@ -460,7 +562,7 @@ export default function EventSetupView(props: EventSetupViewProps) {
                            onChange={(e) => props.onPerfClassification && props.onPerfClassification(e.target.value)}
                            placeholder="e.g., AA, AAA"/>
                   </div>
-                  <div className={styles.field}>
+                  <div className={classNames(styles.field, styles.fieldNarrow)}>
                     <label className={styles.label} htmlFor="perfLocation">Location (optional)</label>
                     <input id="perfLocation" className={styles.input}
                            value={props.perfLocation ?? ""}

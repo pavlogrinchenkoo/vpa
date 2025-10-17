@@ -418,6 +418,33 @@ export async function deleteAudio(
   );
 }
 
+// --- Video via backend (signed URL) ---
+export type VideoUploadUrlResponse = { url: string; path: string; expiresIn: number; downloadUrl: string; token: string };
+
+export async function getVideoUploadUrl(
+  eventId: string,
+  performanceId: string,
+  mime: string = "video/mp4",
+  size?: number,
+): Promise<VideoUploadUrlResponse> {
+  const body = typeof size === "number" ? { mime, size } : { mime };
+  return request.post<VideoUploadUrlResponse, typeof body>(
+    `/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/video/upload-url`,
+    body
+  );
+}
+
+export async function deleteVideo(
+  eventId: string,
+  performanceId: string,
+  path: string
+): Promise<{ success: boolean }>{
+  return request.post<{ success: boolean }, { path: string }>(
+    `/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/video/delete`,
+    { path }
+  );
+}
+
 // --- Results & Leaderboard (admin views) ---
 
 // Result row per judge-category

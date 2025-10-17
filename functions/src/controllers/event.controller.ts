@@ -11,6 +11,7 @@ import {signSseAccess, checkAndIncrementIssueRate, verifySseAccess, isRevoked} f
 import type {Category, Performance, Event} from "../types/event.js";
 import {setSseHeaders, writeEvent, startHeartbeat} from "../utils/sse.js";
 import {eventDoc, categoriesCol, performancesCol} from "../utils/firestore.js";
+import { getFirebaseClientConfig } from "../config/firebase.js";
 import {SSE_HEARTBEAT_MS, SSE_MAX_CONNECTIONS_PER_USER, SSE_PRESENCE_TTL_SEC} from "../config/sse.js";
 import {assertHost} from "../utils/assert.js";
 import {db} from "../app.js";
@@ -65,6 +66,55 @@ export class EventController {
       "EventController.createEvent",
       "Failed to create event",
       "CREATE_EVENT_ERROR"
+    )
+  );
+
+  // DELETE /events/:eventId — host-only. Removes event, its categories, performances (with scores), and Storage files
+  deleteEvent = withErrorHandling(
+    async (req: Request, res: Response): Promise<void> => {
+      const { eventId } = req.params as { eventId: string };
+      if (!eventId) throw new AppError("Missing eventId", 400, "VALIDATION_ERROR");
+      if (!req.user?.uid) throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
+      await assertHost(eventId, req.user.uid);
+
+      // 1) Load lists to delete
+      const [cats, perfs] = await Promise.all([
+        this.categoryModel.list(eventId),
+        this.performanceModel.list(eventId),
+      ]);
+
+      // 2) Delete performances (includes their scores via model.delete)
+      for (const p of perfs) {
+        try { await this.performanceModel.delete(eventId, p.id); } catch { /* ignore */ }
+      }
+
+      // 3) Delete categories
+      for (const c of cats) {
+        try { await this.categoryModel.delete(eventId, c.id); } catch { /* ignore */ }
+      }
+
+      // 4) Best-effort: delete Storage files under this event
+      try {
+        const clientCfg = getFirebaseClientConfig();
+        const proj = process.env.GCLOUD_PROJECT || process.env.FB_PROJECT_ID || clientCfg.projectId;
+        const bucketName = process.env.FB_STORAGE_BUCKET || clientCfg.storageBucket || `${proj}.appspot.com`;
+        const bucket = admin.storage().bucket(bucketName);
+        await bucket.deleteFiles({ prefix: `events/${eventId}/` });
+      } catch { /* ignore */ }
+
+      // 5) Delete event document
+      try {
+        await eventDoc(eventId).delete();
+      } catch (e) {
+        throw new AppError(`Failed to delete event: ${e}`, 500, "DELETE_EVENT_ERROR");
+      }
+
+      res.status(200).json({ success: true });
+    },
+    createSimpleOptions(
+      "EventController.deleteEvent",
+      "Failed to delete event",
+      "DELETE_EVENT_ERROR"
     )
   );
 

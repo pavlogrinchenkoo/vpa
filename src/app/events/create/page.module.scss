@@ -156,3 +156,33 @@
 .listColActions :global(button[data-variant="ghost"]) { padding-inline: 10px; }
 .listColActions :global(button[variant="danger"]),
 .listColActions :global(button[data-variant="danger"]) { padding-inline: 10px; }
+
+/* Uploader */
+.uploader { display: grid; gap: 8px; max-width: 100%; }
+.uploaderRow { display: flex; align-items: center; gap: 10px; max-width: 100%; flex-wrap: nowrap; overflow: hidden; }
+.uploaderHint {
+  color: var(--muted);
+  font-size: 12px;
+  flex: 1 1 auto;
+  min-width: 0; /* allow flex child to shrink so ellipsis can work */
+  /* Multi-line clamp to 3 lines with ellipsis */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  white-space: normal;
+  word-break: break-word;
+}
+.progress { display: grid; gap: 6px; }
+.progressTrack { width: 100%; height: 8px; background: var(--border); border-radius: 999px; overflow: hidden; }
+.progressFill { height: 100%; background: color-mix(in oklab, var(--primary) 65%, #93c5fd); border-radius: 999px; }
+.progressText {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Narrow field helper to prevent overly wide inputs overlapping actions */
+.fieldNarrow { max-width: 520px; }
