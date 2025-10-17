@@ -7,12 +7,14 @@ import {normalizeWeight} from "../utils/firestore.js";
 import {CategoryModel} from "../models/categories.js";
 import type {Category} from "../types/event.js";
 import {getAuth} from "../config/firebase.js";
+import {BlockModel} from "../models/blocks.model.js";
 
 const upsertSchema = z.object({
   categoryId: z.string().min(1).optional(),
   name: z.string().min(1).max(100),
   color: z.string().min(1).max(50),
   weight: z.number(), // will be normalized 0..1 or 0..100
+  blockId: z.string().min(1),
   judgeEmail: z.string().email().optional().nullable(),
 });
 
@@ -29,8 +31,13 @@ export class CategoryController {
       if (!req.user?.uid) throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
       await assertHost(eventId, req.user.uid);
 
-      const {categoryId, name, color, weight, judgeEmail} = req.body as z.infer<typeof upsertSchema>;
+      const {categoryId, name, color, weight, judgeEmail, blockId} = req.body as z.infer<typeof upsertSchema>;
       const normalizedWeight = normalizeWeight(weight);
+
+      // Validate block exists
+      const bm = new BlockModel();
+      const block = await bm.get(eventId, blockId);
+      if (!block) throw new AppError("Block not found", 404, "BLOCK_NOT_FOUND");
 
       let judgeId: string | null = null;
       if (judgeEmail) {
@@ -47,6 +54,7 @@ export class CategoryController {
         color,
         weight: normalizedWeight,
         judgeId,
+        blockId,
       };
 
       if (categoryId) {

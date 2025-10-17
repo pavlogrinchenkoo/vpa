@@ -5,6 +5,8 @@ import {performanceController} from "../controllers/performance.controller.js";
 import {scoreController} from "../controllers/score.controller.js";
 import {samplesController} from "../controllers/samples.controller.js";
 import {audioController} from "../controllers/audio.controller.js";
+import {resultsController} from "../controllers/results.controller.js";
+import {blocksController} from "../controllers/blocks.controller.js";
 import {authenticateBearer, optionalAuth} from "../middleware/auth.js";
 
 const router = Router();
@@ -119,7 +121,7 @@ router.get("/:eventId", authenticateBearer, eventController.details);
  * /events/{eventId}:
  *   patch:
  *     summary: Partially update event (host-only)
- *     description: Updates one or more of: title, date, public
+ *     description: "Updates one or more of: title, date, public"
  *     tags: [Events]
  *     security:
  *       - bearerAuth: []
@@ -277,6 +279,146 @@ router.delete("/:eventId/categories", authenticateBearer, categoryController.del
  *         description: Event not found
  */
 router.get("/:eventId/categories", authenticateBearer, categoryController.list);
+
+/**
+ * @swagger
+ * /events/{eventId}/blocks:
+ *   get:
+ *     summary: List blocks (host-only)
+ *     tags: [Events, Blocks]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Blocks list
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/BlocksListResponse'
+ */
+router.get("/:eventId/blocks", authenticateBearer, blocksController.list);
+
+/**
+ * @swagger
+ * /events/{eventId}/blocks:
+ *   post:
+ *     summary: Create a block
+ *     tags: [Events, Blocks]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [name, key]
+ *             properties:
+ *               name:
+ *                 type: string
+ *               key:
+ *                 type: string
+ *               order:
+ *                 type: integer
+ *               color:
+ *                 type: string
+ *     responses:
+ *       201:
+ *         description: Block created
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Block'
+ */
+router.post("/:eventId/blocks", authenticateBearer, blocksController.create);
+
+/**
+ * @swagger
+ * /events/{eventId}/blocks:
+ *   patch:
+ *     summary: Update a block
+ *     tags: [Events, Blocks]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [blockId]
+ *             properties:
+ *               blockId:
+ *                 type: string
+ *               name:
+ *                 type: string
+ *               key:
+ *                 type: string
+ *               order:
+ *                 type: integer
+ *               color:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Block updated
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Block'
+ */
+router.patch("/:eventId/blocks", authenticateBearer, blocksController.update);
+
+/**
+ * @swagger
+ * /events/{eventId}/blocks:
+ *   delete:
+ *     summary: Delete a block
+ *     tags: [Events, Blocks]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [blockId]
+ *             properties:
+ *               blockId:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Block deleted
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/SuccessResponse'
+ */
+router.delete("/:eventId/blocks", authenticateBearer, blocksController.delete);
 
 /**
  * @swagger
@@ -492,6 +634,12 @@ router.post("/:eventId/performances/:performanceId/start", authenticateBearer, p
  *         required: true
  *         schema:
  *           type: string
+ *       - in: query
+ *         name: force
+ *         required: false
+ *         schema:
+ *           type: boolean
+ *         description: "Optional. If true, bypasses the missing category scores check. Default: false"
  *     responses:
  *       200:
  *         description: Performance ended
@@ -590,10 +738,47 @@ router.post("/:eventId/performances/:performanceId/unrelease", authenticateBeare
 
 /**
  * @swagger
+ * /events/{eventId}/recompute-results:
+ *   post:
+ *     summary: Recompute all results and leaderboard for the event (host-only)
+ *     tags: [Events, Results]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Recomputed counts
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 recomputed:
+ *                   type: integer
+ *                   description: Number of performances reprocessed
+ *                 leaderboard:
+ *                   type: integer
+ *                   description: Number of leaderboard entries updated
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Host only
+ */
+router.post("/:eventId/recompute-results", authenticateBearer, resultsController.recomputeEventResults);
+
+/**
+ * @swagger
  * /events/{eventId}/performances/{performanceId}/samples:
  *   post:
  *     summary: Ingest slider samples for a performance (judge-only)
- *     description: Accepts single, array, or {samples:[...]} of time-series (t,v) pairs and stores them in Firestore under samples/{judgeUid}/chunks.
+ *     description: "Accepts single, array, or {samples:[...]} of time-series (t,v) pairs and stores them in Firestore under samples/{judgeUid}/chunks."
  *     tags: [Events, Samples]
  *     security:
  *       - bearerAuth: []
@@ -840,6 +1025,98 @@ router.post("/:eventId/performances/:performanceId/judge-ping", authenticateBear
  *         description: Event or performance not found
  */
 router.get("/:eventId/performances/:performanceId/samples", authenticateBearer, samplesController.getForHost);
+
+/**
+ * @swagger
+ * /events/{eventId}/results/{performanceId}:
+ *   get:
+ *     summary: Get materialized result for a performance
+ *     description: Host-only unrestricted. Participants can read only if performance is released.
+ *     tags: [Events, Results]
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Result document
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/PerformanceResultDoc'
+ *       403:
+ *         description: Not released (for non-host)
+ *       404:
+ *         description: Not found
+ */
+router.get("/:eventId/results/:performanceId", optionalAuth, resultsController.getPerformanceResult);
+
+/**
+ * @swagger
+ * /events/{eventId}/leaderboard:
+ *   get:
+ *     summary: Get leaderboard for event
+ *     description: Host-only unrestricted. Participants see only released performances. Supports optional classification filter.
+ *     tags: [Events, Results]
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: classification
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           maximum: 100
+ *         description: "Optional limit for number of entries (default: unlimited for host, filtered then sliced for non-host)"
+ *     responses:
+ *       200:
+ *         description: Leaderboard list
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/LeaderboardDoc'
+ */
+router.get("/:eventId/leaderboard", optionalAuth, resultsController.getLeaderboard);
+
+/**
+ * @swagger
+ * /events/{eventId}/export-excel:
+ *   post:
+ *     summary: Export event leaderboard and results to Excel and return signed URL (host-only)
+ *     tags: [Events, Results]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Signed URL response
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ExportExcelResponse'
+ */
+router.post("/:eventId/export-excel", authenticateBearer, resultsController.exportExcel);
 
 /**
  * @swagger

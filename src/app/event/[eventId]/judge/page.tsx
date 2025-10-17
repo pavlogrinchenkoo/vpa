@@ -17,17 +17,19 @@ import type {
 import type {Category, Performance, EventDetails} from "@/api/events.request";
 import {
   postSamples,
-  type SamplePoint,
   submitPerformanceScores,
   type ScoreSubmitRequest,
   getAudioUploadUrl,
-  deleteAudio,
   postJudgeStatus,
   postJudgePing,
 } from "@/api/events.request";
 import {getMe, type UserProfile} from "@/api/users.request";
 import Badge from "@/components/ui/Badge";
 import ScoreTimeline, {type ScorePoint} from "@/components/widgets/ScoreTimeline/ScoreTimeline";
+
+// Dedup cache for judge status posts to avoid duplicates in React StrictMode and rapid toggles
+const judgeStatusCache = new Map<string, { evaluating: boolean; micEnabled: boolean; ts: number }>();
+const JUDGE_STATUS_DEDUP_MS = 2000;
 
 function toMillis(v: unknown): number | null {
   if (!v) return null;
@@ -42,6 +44,348 @@ function toMillis(v: unknown): number | null {
     if (typeof sec === "number") return sec * 1000;
   }
   return null;
+}
+
+// --- Subviews ---
+type WaitingViewProps = { performances: Performance[] };
+function WaitingView({ performances }: WaitingViewProps) {
+  return (
+    <section className={`${styles.waiting} ${styles.section}`}>
+      <div className={styles.sectionHeader}>
+        <h2 className={styles.sectionTitle}>Performances</h2>
+      </div>
+      <div className={styles.sectionBody}>
+        <ul className={styles.list}>
+          {performances.map((p) => (
+            <li key={p.id} className={styles.item}>
+              <span className={styles.perfName}>{p.name}</span>
+              <Badge label={p.status}/>
+            </li>
+          ))}
+        </ul>
+        {performances.length === 0 && <div className={styles.placeholder}>No performances</div>}
+      </div>
+    </section>
+  );
+}
+
+type CountdownViewProps = { initialMs: number; onFinish: () => void };
+function CountdownView({ initialMs, onFinish }: CountdownViewProps) {
+  const [ms, setMs] = useState<number>(Math.max(0, initialMs));
+  const timerRef = useRef<number | null>(null);
+  const finishedRef = useRef(false);
+  useEffect(() => {
+    setMs(Math.max(0, initialMs));
+    if (timerRef.current) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    finishedRef.current = false;
+    const tick = () => {
+      setMs((prev) => {
+        const next = Math.max(0, prev - 250);
+        if (next <= 0) {
+          if (timerRef.current) {
+            window.clearInterval(timerRef.current);
+            timerRef.current = null;
+          }
+          // Defer to next macrotask to avoid parent state update during child render
+          if (!finishedRef.current) {
+            finishedRef.current = true;
+            window.setTimeout(() => { try { onFinish(); } catch { /* noop */ } }, 0);
+          }
+        }
+        return next;
+      });
+    };
+    timerRef.current = window.setInterval(tick, 250);
+    return () => {
+      if (timerRef.current) {
+        window.clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+  }, [initialMs, onFinish]);
+
+  return (
+    <div className={styles.overlay}>
+      <div className={styles.countdownBox}>
+        <div className={styles.countdownLabel}>Scoring starts in</div>
+        <div className={styles.countdownValue}>{Math.ceil(ms / 1000)}</div>
+      </div>
+    </div>
+  );
+}
+
+type ScoringViewProps = {
+  eventId: string;
+  perfId: string;
+  perfName: string;
+  onFinalScoreChange: (v: number) => void;
+  onAudioPathChange: (path: string | null) => void;
+};
+function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPathChange }: ScoringViewProps) {
+  // Slider + timeline
+  const [sliderValue, setSliderValue] = useState<number>(50);
+  const [displayValue, setDisplayValue] = useState<number>(50);
+  const [scorePoints, setScorePoints] = useState<ScorePoint[]>([]);
+  const scoringStartRef = useRef<number | null>(null);
+  const [recordSec, setRecordSec] = useState(0);
+
+  useEffect(() => {
+    // Reset on mount
+    setSliderValue(50);
+    setDisplayValue(50);
+    setScorePoints([]);
+    scoringStartRef.current = Date.now();
+    setRecordSec(0);
+    return () => {
+      scoringStartRef.current = null;
+      setScorePoints([]);
+    };
+  }, []);
+
+  const sendSingleSample = useCallback(async () => {
+    const now = Date.now();
+    if (scoringStartRef.current === null) scoringStartRef.current = now;
+    const tSec = Math.max(0, Math.floor((now - scoringStartRef.current) / 1000));
+    const s = { t: now, v: sliderValue };
+    try {
+      await postSamples(eventId, perfId, s);
+      setDisplayValue(sliderValue);
+      setScorePoints((pts) => {
+        const last = pts[pts.length - 1];
+        if (last && last.t === tSec && last.v === s.v) return pts;
+        return [...pts, { t: tSec, v: s.v }];
+      });
+      onFinalScoreChange(sliderValue);
+    } catch {
+      // ignore transient errors
+    }
+  }, [eventId, perfId, sliderValue, onFinalScoreChange]);
+
+  const onSliderChange = useCallback((v: number) => {
+    setSliderValue(v);
+  }, []);
+
+  // Audio recording and upload
+  const mediaRecRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const [recording, setRecording] = useState(false);
+  const recordTimerRef = useRef<number | null>(null);
+  const [muted, setMuted] = useState(false);
+  const mutedRef = useRef(false);
+  useEffect(() => { mutedRef.current = muted; }, [muted]);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number>(0);
+  const [uploadedPath, setUploadedPath] = useState<string | null>(null);
+  const [audioError, setAudioError] = useState<string | null>(null);
+
+  // Post judge status: evaluating true on mount and when mute toggles; false on unmount
+  const lastStatusRef = useRef<{ evaluating: boolean; micEnabled: boolean } | null>(null);
+  const mountAtRef = useRef<number>(Date.now());
+  useEffect(() => { mountAtRef.current = Date.now(); }, []);
+  const statusKey = useMemo(() => `${eventId}:${perfId}`, [eventId, perfId]);
+  const postStatus = useCallback((evaluating: boolean, micEnabled: boolean) => {
+    const prev = lastStatusRef.current;
+    const now = Date.now();
+    const cached = judgeStatusCache.get(statusKey);
+    if (prev && prev.evaluating === evaluating && prev.micEnabled === micEnabled) return;
+    if (cached && cached.evaluating === evaluating && cached.micEnabled === micEnabled && now - cached.ts < JUDGE_STATUS_DEDUP_MS) {
+      lastStatusRef.current = { evaluating, micEnabled };
+      return;
+    }
+    lastStatusRef.current = { evaluating, micEnabled };
+    judgeStatusCache.set(statusKey, { evaluating, micEnabled, ts: now });
+    void postJudgeStatus(eventId, perfId, { evaluating, micEnabled }).catch(() => void 0);
+  }, [eventId, perfId, statusKey]);
+  useEffect(() => {
+    const evaluating = true;
+    const micEnabled = !muted;
+    postStatus(evaluating, micEnabled);
+  }, [postStatus, muted]);
+  useEffect(() => {
+    return () => {
+      // Suppress StrictMode double-invoke cleanup immediately after mount
+      const elapsed = Date.now() - mountAtRef.current;
+      if (elapsed < JUDGE_STATUS_DEDUP_MS) return;
+      const evaluating = false;
+      const micEnabled = !mutedRef.current;
+      postStatus(evaluating, micEnabled);
+    };
+  }, [postStatus]);
+
+  const uploadAudio = useCallback(async (blob: Blob) => {
+    setUploadProgress(0);
+    try {
+      const { url, path } = await getAudioUploadUrl(eventId, perfId, blob.type || "audio/webm");
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("PUT", url, true);
+        xhr.setRequestHeader("Content-Type", blob.type || "audio/webm");
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable) setUploadProgress(Math.round((e.loaded / e.total) * 100));
+        };
+        xhr.onerror = () => reject(new Error("Upload failed"));
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            setUploadedPath(path);
+            onAudioPathChange(path);
+            resolve();
+          } else {
+            reject(new Error(`Upload error: ${xhr.status}`));
+          }
+        };
+        xhr.send(blob);
+      });
+    } catch (e) {
+      setAudioError(e instanceof Error ? e.message : "Audio upload failed");
+    }
+  }, [eventId, perfId, onAudioPathChange]);
+
+  const startRecording = useCallback(async () => {
+    setAudioError(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          noiseSuppression: true,
+          echoCancellation: true,
+          autoGainControl: true,
+          sampleRate: 16000,
+        } as MediaTrackConstraints,
+      });
+      const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "audio/webm";
+      const mr = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 16000 });
+      audioChunksRef.current = [];
+      mr.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0 && !mutedRef.current) audioChunksRef.current.push(ev.data);
+      };
+      mr.onstop = () => {
+        const blob = new Blob(audioChunksRef.current, { type: mime });
+        const url = URL.createObjectURL(blob);
+        setAudioUrl(url);
+        void uploadAudio(blob);
+        stream.getTracks().forEach((t) => t.stop());
+      };
+      mr.start(3000);
+      mediaRecRef.current = mr;
+      setRecording(true);
+      setRecordSec(0);
+      if (recordTimerRef.current) window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = window.setInterval(() => setRecordSec((s) => s + 1), 1000);
+    } catch (e) {
+      setAudioError(e instanceof Error ? e.message : "Failed to start recording");
+    }
+  }, [uploadAudio]);
+
+  const stopRecordingInternal = useCallback(() => {
+    const mr = mediaRecRef.current;
+    if (mr && mr.state !== "inactive") {
+      try { mr.stop(); } catch { /* ignore */ }
+    }
+    setRecording(false);
+    if (recordTimerRef.current) {
+      window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+  }, []);
+
+  // Start on mount; cleanup on unmount
+  useEffect(() => {
+    void startRecording();
+    return () => {
+      try { stopRecordingInternal(); } catch { /* ignore */ }
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
+    };
+  }, [startRecording, stopRecordingInternal, audioUrl]);
+
+  // Host ping with cooldown
+  const pingCooldownRef = useRef<number>(0);
+  const onPingHost = useCallback(async () => {
+    const now = Date.now();
+    if (now - pingCooldownRef.current < 2000) return;
+    pingCooldownRef.current = now;
+    try { await postJudgePing(eventId, perfId); } catch { /* ignore */ }
+  }, [eventId, perfId]);
+
+  return (
+    <section className={`${styles.scoring} ${styles.section}`}>
+      <div className={styles.sectionHeader}>
+        <h2 className={styles.sectionTitle}>{perfName}</h2>
+      </div>
+      <div className={styles.sectionBody}>
+        <div style={{ marginBottom: 12 }}>
+          <ScoreTimeline
+            points={scorePoints}
+            nowSec={recordSec}
+            currentValue={displayValue}
+            initial={50}
+            smoothing={0.5}
+          />
+        </div>
+        <div className={styles.sliderRow}>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={sliderValue}
+            onChange={(e) => onSliderChange(Number(e.target.value))}
+            onMouseUp={() => { void sendSingleSample(); }}
+            onTouchEnd={() => { void sendSingleSample(); }}
+            onKeyUp={() => { void sendSingleSample(); }}
+            className={styles.slider}
+          />
+          <div className={styles.valueBox}>{sliderValue}</div>
+        </div>
+        <div className={styles.hint}>Drag the slider to send samples in real time.</div>
+
+        <div className={styles.audioSection}>
+          <div className={styles.controlsRow}>
+            <button
+              className={muted ? styles.btn : styles.btnDanger}
+              onClick={() => setMuted((m) => !m)}
+              disabled={!perfId}
+            >{muted ? "Unmute microphone" : "Mute microphone"}</button>
+            <button className={styles.btn} onClick={onPingHost} disabled={!perfId}>Notify host</button>
+            {recording && <span className={styles.recIndicator}>● REC</span>}
+            {recording && (
+              <span className={styles.timer}>
+                {Math.floor(recordSec / 60).toString().padStart(2, "0")}:{(recordSec % 60).toString().padStart(2, "0")}
+              </span>
+            )}
+          </div>
+          {uploadProgress > 0 && (
+            <div className={styles.progressBar}>
+              <div className={styles.progressInner} style={{ width: `${uploadProgress}%` }} />
+            </div>
+          )}
+          {uploadedPath && <div className={styles.audioStatus}>Uploaded: <code>{uploadedPath}</code></div>}
+          {audioError && <div className={styles.error}>Audio error: {audioError}</div>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+type SummaryViewProps = {
+  uploadedPath: string | null;
+  submitBusy: boolean;
+  submitOk: boolean;
+  submitError: string | null;
+  onBack: () => void;
+};
+function SummaryView({ uploadedPath, submitBusy, submitOk, submitError, onBack }: SummaryViewProps) {
+  return (
+    <div className={styles.summaryWrap}>
+      <div className={styles.summaryBanner}>
+        Session finished{submitBusy ? " — submitting..." : submitOk ? " — score saved" : submitError ? ` — ${submitError}` : ""}
+      </div>
+      {!uploadedPath && <div className={styles.warning}>No audio was attached.</div>}
+      <button className={styles.btn} onClick={onBack}>Back</button>
+    </div>
+  );
 }
 
 export default function JudgePage() {
@@ -64,13 +408,13 @@ export default function JudgePage() {
 
   type Mode = "waiting" | "countdown" | "scoring" | "summary";
   const [mode, setMode] = useState<Mode>("waiting");
+  // Stable handler to switch from countdown to scoring
+  const handleCountdownFinish = useCallback(() => setMode("scoring"), []);
 
   const [activePerfId, setActivePerfId] = useState<string | null>(null);
   const lastScoredPerfIdRef = useRef<string | null>(null);
-  const firstSampleLoggedRef = useRef<boolean>(false);
 
   const [countdownMs, setCountdownMs] = useState<number>(0);
-  const timerRef = useRef<number | null>(null);
 
   const skewRef = useRef<number>(0);
   const setSkew = useCallback((serverNow?: number) => {
@@ -108,9 +452,6 @@ export default function JudgePage() {
         if (typeof window !== "undefined") sessionStorage.setItem(storageKey, inProg.id);
       } catch {
       }
-      if (mode !== "scoring") {
-        firstSampleLoggedRef.current = false;
-      }
       if (leftMs > 0) {
         setMode("countdown");
         setCountdownMs(leftMs);
@@ -125,13 +466,10 @@ export default function JudgePage() {
       const prev = perfs.find((p) => p.id === prevId);
       if (prev && prev.status === "Evaluated") {
         setMode("summary");
-        window.setTimeout(() => {
-          try {
-            if (typeof window !== "undefined") sessionStorage.removeItem(storageKey);
-          } catch {
-          }
-          setMode("waiting");
-        }, 2500);
+        try {
+          if (typeof window !== "undefined") sessionStorage.removeItem(storageKey);
+        } catch {
+        }
         setActivePerfId(null);
         return;
       }
@@ -139,31 +477,7 @@ export default function JudgePage() {
     setMode("waiting");
   }, [activePerfId, setSkew, storageKey, mode]);
 
-  useEffect(() => {
-    if (mode !== "countdown") {
-      if (timerRef.current) {
-        window.clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
-      return;
-    }
-    const tick = () => {
-      const ms = Math.max(0, countdownMs - 250);
-      setCountdownMs(ms);
-      if (ms <= 0 && timerRef.current) {
-        window.clearInterval(timerRef.current);
-        timerRef.current = null;
-        setMode("scoring");
-      }
-    };
-    timerRef.current = window.setInterval(tick, 250);
-    return () => {
-      if (timerRef.current) {
-        window.clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
-    };
-  }, [mode, countdownMs]);
+  // Countdown ticking is handled inside CountdownView
 
   const handlers = useMemo(() => ({
     onInitialSnapshot: (p: InitialSnapshotPayload) => {
@@ -222,72 +536,17 @@ export default function JudgePage() {
 
   const noAssignment = me && !assignedCategory;
 
-  const [sliderValue, setSliderValue] = useState<number>(50);
-  // Value shown on the chart cursor; updates only on release
-  const [displayValue, setDisplayValue] = useState<number>(50);
-  const sendTimerRef = useRef<number | null>(null);
-  const queueRef = useRef<SamplePoint[]>([]);
-  const lastSentValueRef = useRef<number | null>(null);
+  // Lifted results from ScoringView
+  const [lastScore, setLastScore] = useState<number | null>(null);
+  const [lastAudioPath, setLastAudioPath] = useState<string | null>(null);
 
-  const flushQueue = useCallback(async () => {
-    if (!activePerfId || queueRef.current.length === 0) return;
-    const chunk = queueRef.current.slice();
-    queueRef.current = [];
-    try {
-      await postSamples(eventId, activePerfId, chunk);
-      if (chunk.length > 0) lastSentValueRef.current = chunk[chunk.length - 1].v;
-    } catch {
-    }
-  }, [eventId, activePerfId]);
-
-  const scheduleFlush = useCallback(() => {
-    if (sendTimerRef.current) return;
-    sendTimerRef.current = window.setTimeout(async () => {
-      sendTimerRef.current = null;
-      await flushQueue();
-    }, 250);
-  }, [flushQueue]);
-
-  const onSliderChange = useCallback((v: number) => {
-    // Only move the slider; graph updates on release
-    setSliderValue(v);
-  }, []);
-
-  const sendSingleSample = useCallback(async () => {
-    if (mode !== "scoring" || !activePerfId) return;
-    const now = Date.now();
-    if (scoringStartRef.current === null) scoringStartRef.current = now;
-    const tSec = Math.max(0, Math.floor((now - scoringStartRef.current) / 1000));
-    const s = {t: now, v: sliderValue};
-    try {
-      await postSamples(eventId, activePerfId, s);
-      lastSentValueRef.current = s.v;
-      if (!firstSampleLoggedRef.current) firstSampleLoggedRef.current = true;
-      // Update chart only after successful send
-      setDisplayValue(sliderValue);
-      setScorePoints((pts) => {
-        const last = pts[pts.length - 1];
-        if (last && last.t === tSec && last.v === s.v) return pts;
-        return [...pts, { t: tSec, v: s.v }];
-      });
-    } catch {
-      // ignore transient errors
-    }
-  }, [mode, activePerfId, sliderValue, eventId]);
-
+  // Reset lifted values at the start of each scoring session
   useEffect(() => {
-    if (mode !== "scoring" && sendTimerRef.current) {
-      window.clearTimeout(sendTimerRef.current);
-      sendTimerRef.current = null;
-      queueRef.current = [];
+    if (mode === "scoring") {
+      setLastScore(50);
+      setLastAudioPath(null);
     }
   }, [mode]);
-
-  useEffect(() => {
-    if (mode === "summary") {
-      flushQueue();
-    }
-  }, [mode, flushQueue]);
 
   const submittedSetRef = useRef<Set<string>>(new Set());
   const [submitBusy, setSubmitBusy] = useState(false);
@@ -304,8 +563,9 @@ export default function JudgePage() {
     setSubmitBusy(true);
     setSubmitError(null);
     try {
+      const scoreVal = lastScore ?? 50;
       const body: ScoreSubmitRequest = {
-        items: [{categoryId: assignedCategory.id, score: sliderValue}]
+        items: [{categoryId: assignedCategory.id, score: scoreVal}]
       };
       if (withAudio && audioPath) {
         body.audio = {path: audioPath};
@@ -318,7 +578,31 @@ export default function JudgePage() {
     } finally {
       setSubmitBusy(false);
     }
-  }, [assignedCategory, sliderValue, eventId, keyFor]);
+  }, [assignedCategory, lastScore, eventId, keyFor]);
+
+  // Autosave latest score while in scoring mode (debounced) so host can finish safely
+  const autosaveTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    // Only autosave during active scoring and when a category is assigned
+    if (mode !== "scoring" || !assignedCategory) return;
+    const perfId = lastScoredPerfIdRef.current || activePerfId;
+    if (!perfId || lastScore == null) return;
+    if (autosaveTimerRef.current) {
+      window.clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+    autosaveTimerRef.current = window.setTimeout(() => {
+      void submitPerformanceScores(eventId, perfId, {
+        items: [{ categoryId: assignedCategory.id, score: lastScore }]
+      }).catch(() => void 0);
+    }, 1200);
+    return () => {
+      if (autosaveTimerRef.current) {
+        window.clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+    };
+  }, [mode, lastScore, assignedCategory, eventId, activePerfId]);
 
   useEffect(() => {
     if (mode === "summary") {
@@ -329,200 +613,20 @@ export default function JudgePage() {
     }
   }, [mode, doSubmit]);
 
-  const mediaRecRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
-  const [recording, setRecording] = useState(false);
-  const [recordSec, setRecordSec] = useState(0);
-  const recordTimerRef = useRef<number | null>(null);
-  const [muted, setMuted] = useState(false);
-  const mutedRef = useRef(false);
-  useEffect(() => {
-    mutedRef.current = muted;
-  }, [muted]);
-  // Judge realtime status throttling
-  const lastStatusRef = useRef<{ perfId: string | null; evaluating: boolean; micEnabled: boolean } | null>(null);
+  // Scoring audio and judge status are isolated inside ScoringView
 
-  // Post judge status when mode/mute/active performance changes (enter/exit scoring and mic toggle)
   useEffect(() => {
-    const perfId = activePerfId;
-    const evaluating = mode === "scoring";
-    const micEnabled = !muted;
-    if (!eventId || !perfId) return;
-    const prev = lastStatusRef.current;
-    if (prev && prev.perfId === perfId && prev.evaluating === evaluating && prev.micEnabled === micEnabled) return;
-    lastStatusRef.current = { perfId, evaluating, micEnabled };
-    void postJudgeStatus(eventId, perfId, { evaluating, micEnabled }).catch(() => void 0);
-  }, [eventId, activePerfId, mode, muted]);
-  const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [uploadProgress, setUploadProgress] = useState<number>(0);
-  const [uploadedPath, setUploadedPath] = useState<string | null>(null);
-  const [audioError, setAudioError] = useState<string | null>(null);
-  const pingCooldownRef = useRef<number>(0);
-  const onPingHost = useCallback(async () => {
-    if (!eventId || !activePerfId) return;
-    const now = Date.now();
-    if (now - pingCooldownRef.current < 2000) return; // 2s cooldown to prevent spam
-    pingCooldownRef.current = now;
-    try { await postJudgePing(eventId, activePerfId); } catch { /* ignore */ }
-  }, [eventId, activePerfId]);
-
-  // Timeline of score over time (in seconds from scoring start)
-  const [scorePoints, setScorePoints] = useState<ScorePoint[]>([]);
-  const scoringStartRef = useRef<number | null>(null);
-  // Initialize scoring timeline on enter/leave scoring
-  useEffect(() => {
-    if (mode === "scoring") {
-      if (scoringStartRef.current === null) scoringStartRef.current = Date.now();
-    } else {
-      scoringStartRef.current = null;
-      setScorePoints([]);
+    if (mode === "summary" && lastAudioPath) {
+      void doSubmit(true, lastAudioPath);
     }
+  }, [mode, lastAudioPath, doSubmit]);
+
+  // Auto-return from SummaryView back to waiting after a short delay
+  useEffect(() => {
+    if (mode !== "summary") return;
+    const t = window.setTimeout(() => setMode("waiting"), 2500);
+    return () => window.clearTimeout(t);
   }, [mode]);
-
-  const clearAudioState = useCallback(() => {
-    if (audioUrl) URL.revokeObjectURL(audioUrl);
-    setAudioBlob(null);
-    setAudioUrl(null);
-    setUploadedPath(null);
-    setUploadProgress(0);
-  }, [audioUrl]);
-
-  const stopRecordingInternal = useCallback(() => {
-    const mr = mediaRecRef.current;
-    if (mr && mr.state !== "inactive") {
-      try {
-        mr.stop();
-      } catch {
-      }
-    }
-    setRecording(false);
-    if (recordTimerRef.current) {
-      window.clearInterval(recordTimerRef.current);
-      recordTimerRef.current = null;
-    }
-  }, []);
-
-  const stopRecording = useCallback(() => {
-    stopRecordingInternal();
-  }, [stopRecordingInternal]);
-
-  const uploadAudio = useCallback(async (blob: Blob) => {
-    if (!eventId || !activePerfId) return;
-    setUploadProgress(0);
-    try {
-      const {url, path} = await getAudioUploadUrl(eventId, activePerfId, blob.type || "audio/webm");
-      await new Promise<void>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open("PUT", url, true);
-        xhr.setRequestHeader("Content-Type", blob.type || "audio/webm");
-        xhr.upload.onprogress = (e) => {
-          if (e.lengthComputable) setUploadProgress(Math.round((e.loaded / e.total) * 100));
-        };
-        xhr.onerror = () => reject(new Error("Upload failed"));
-        xhr.onload = () => {
-          if (xhr.status >= 200 && xhr.status < 300) {
-            setUploadedPath(path);
-            resolve();
-          } else {
-            reject(new Error(`Upload error: ${xhr.status}`));
-          }
-        };
-        xhr.send(blob);
-      });
-    } catch (e) {
-      setAudioError(e instanceof Error ? e.message : "Audio upload failed");
-    }
-  }, [eventId, activePerfId]);
-
-
-  const startRecording = useCallback(async () => {
-    setAudioError(null);
-    if (!activePerfId) {
-      setAudioError("No active performance.");
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          noiseSuppression: true,
-          echoCancellation: true,
-          autoGainControl: true,
-          sampleRate: 16000,
-        } as MediaTrackConstraints,
-      });
-      const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "audio/webm";
-      const mr = new MediaRecorder(stream, {mimeType: mime, audioBitsPerSecond: 16000});
-      audioChunksRef.current = [];
-      mr.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0 && !mutedRef.current) audioChunksRef.current.push(ev.data);
-      };
-      mr.onstop = () => {
-        const blob = new Blob(audioChunksRef.current, {type: mime});
-        setAudioBlob(blob);
-        const url = URL.createObjectURL(blob);
-        setAudioUrl(url);
-        // auto-upload after stop
-        void uploadAudio(blob);
-        // stop input tracks
-        stream.getTracks().forEach((t) => t.stop());
-      };
-      // Larger timeslice reduces chunk overhead a bit
-      mr.start(3000);
-      mediaRecRef.current = mr;
-      setRecording(true);
-      setRecordSec(0);
-      if (recordTimerRef.current) window.clearInterval(recordTimerRef.current);
-      recordTimerRef.current = window.setInterval(() => {
-        setRecordSec((s) => s + 1);
-      }, 1000);
-    } catch (e) {
-      setAudioError(e instanceof Error ? e.message : "Failed to start recording");
-    }
-  }, [activePerfId, uploadAudio]);
-
-  const deleteRecording = useCallback(async () => {
-    if (audioUrl) URL.revokeObjectURL(audioUrl);
-    setAudioUrl(null);
-    setAudioBlob(null);
-    setRecordSec(0);
-    if (uploadedPath) {
-      try {
-        const perfId = lastScoredPerfIdRef.current || activePerfId;
-        if (perfId) await deleteAudio(eventId, perfId, uploadedPath);
-      } catch {
-      }
-      setUploadedPath(null);
-      setUploadProgress(0);
-    }
-  }, [audioUrl, uploadedPath, eventId, activePerfId]);
-
-  const playRecording = useCallback(() => {
-    if (!audioUrl) return;
-    const a = new Audio(audioUrl);
-    a.play().catch(() => {
-    });
-  }, [audioUrl]);
-
-  useEffect(() => {
-    if (recording && mode !== "scoring") {
-      stopRecordingInternal();
-    }
-  }, [recording, mode, stopRecordingInternal]);
-
-  // Auto-start continuous recording when scoring begins; cannot stop manually, only mute
-  useEffect(() => {
-    if (mode === "scoring" && !recording && !mediaRecRef.current) {
-      void startRecording();
-    }
-  }, [mode, recording, startRecording]);
-
-  useEffect(() => {
-    if (mode === "summary" && uploadedPath) {
-      void doSubmit(true, uploadedPath);
-    }
-  }, [mode, uploadedPath, doSubmit]);
 
   return (
     <Protected requiredRole="judge" eventId={eventId}>
@@ -549,111 +653,37 @@ export default function JudgePage() {
         )}
 
         {mode === "waiting" && (
-          <section className={`${styles.waiting} ${styles.section}`}>
-            <div className={styles.sectionHeader}>
-              <h2 className={styles.sectionTitle}>Performances</h2>
-            </div>
-            <div className={styles.sectionBody}>
-              <ul className={styles.list}>
-                {vm.performances.map((p) => (
-                  <li key={p.id} className={styles.item}>
-                    <span className={styles.perfName}>{p.name}</span>
-                    <Badge label={p.status}/>
-                  </li>
-                ))}
-              </ul>
-              {vm.performances.length === 0 && <div className={styles.placeholder}>No performances</div>}
-            </div>
-          </section>
+          <WaitingView key={`${mode}:${activePerfId || '-'}`} performances={vm.performances} />
         )}
 
         {mode === "countdown" && (
-          <div className={styles.overlay}>
-            <div className={styles.countdownBox}>
-              <div className={styles.countdownLabel}>Scoring starts in</div>
-              <div className={styles.countdownValue}>{Math.ceil(Math.max(0, countdownMs) / 1000)}</div>
-            </div>
-          </div>
+          <CountdownView
+            key={`${mode}:${activePerfId || '-'}`}
+            initialMs={countdownMs}
+            onFinish={handleCountdownFinish}
+          />
         )}
 
-        {mode === "scoring" && (
-          <section className={`${styles.scoring} ${styles.section}`}>
-            <div className={styles.sectionHeader}>
-              <h2 className={styles.sectionTitle}>{activePerf?.name || "Active performance"}</h2>
-            </div>
-            <div className={styles.sectionBody}>
-              <div style={{marginBottom: 12}}>
-                <ScoreTimeline
-                  points={scorePoints}
-                  nowSec={recordSec}
-                  currentValue={displayValue}
-                  initial={50}
-                  smoothing={0.5}
-                />
-              </div>
-              <div className={styles.sliderRow}>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={1}
-                  value={sliderValue}
-                  onChange={(e) => onSliderChange(Number(e.target.value))}
-                  onMouseUp={() => {
-                    void sendSingleSample();
-                  }}
-                  onTouchEnd={() => {
-                    void sendSingleSample();
-                  }}
-                  onKeyUp={() => {
-                    void sendSingleSample();
-                  }}
-                  className={styles.slider}
-                />
-                <div className={styles.valueBox}>{sliderValue}</div>
-              </div>
-              <div className={styles.hint}>Drag the slider to send samples in real time.</div>
-
-              <div className={styles.audioSection}>
-                <div className={styles.controlsRow}>
-                  <button
-                    className={muted ? styles.btn : styles.btnDanger}
-                    onClick={() => setMuted((m) => !m)}
-                    disabled={!activePerfId}
-                  >{muted ? "Unmute microphone" : "Mute microphone"}</button>
-                  <button
-                    className={styles.btn}
-                    onClick={onPingHost}
-                    disabled={!activePerfId}
-                  >Notify host</button>
-                  {recording && <span className={styles.recIndicator}>● REC</span>}
-                  {recording && (
-                    <span className={styles.timer}>
-                      {Math.floor(recordSec / 60).toString().padStart(2, "0")}:{(recordSec % 60).toString().padStart(2, "0")}
-                    </span>
-                  )}
-                </div>
-                {uploadProgress > 0 && (
-                  <div className={styles.progressBar}>
-                    <div className={styles.progressInner} style={{width: `${uploadProgress}%`}}/>
-                  </div>
-                )}
-                {uploadedPath && <div className={styles.audioStatus}>Uploaded: <code>{uploadedPath}</code></div>}
-                {audioError && <div className={styles.error}>Audio error: {audioError}</div>}
-              </div>
-            </div>
-          </section>
+        {mode === "scoring" && activePerf && (
+          <ScoringView
+            key={`${mode}:${activePerfId || '-'}`}
+            eventId={eventId}
+            perfId={activePerf.id}
+            perfName={activePerf.name || 'Active performance'}
+            onFinalScoreChange={setLastScore}
+            onAudioPathChange={setLastAudioPath}
+          />
         )}
 
         {mode === "summary" && (
-          <div className={styles.summaryWrap}>
-            <div className={styles.summaryBanner}>
-              Session
-              finished{submitBusy ? " — submitting..." : submitOk ? " — score saved" : submitError ? ` — ${submitError}` : ""}
-            </div>
-            {!uploadedPath && <div className={styles.warning}>No audio was attached.</div>}
-            <button className={styles.btn} onClick={() => setMode("waiting")}>Back</button>
-          </div>
+          <SummaryView
+            key={`${mode}:${lastScoredPerfIdRef.current || '-'}`}
+            uploadedPath={lastAudioPath}
+            submitBusy={submitBusy}
+            submitOk={submitOk}
+            submitError={submitError}
+            onBack={() => setMode('waiting')}
+          />
         )}
 
         {streamState.error && <div className={styles.error}>Stream error: {streamState.error}</div>}

@@ -77,7 +77,7 @@ export class EventModel {
 
   async update(
     eventId: string,
-    data: Partial<Pick<Event, "title" | "date" | "public">>
+    data: Partial<Pick<Event, "title" | "date" | "public" | "settings">>
   ): Promise<({id: string} & Event) | null> {
     try {
       const ref = eventDoc(eventId);

@@ -5,31 +5,3 @@ service cloud.firestore {
     function isSignedIn() { return request.auth != null; }
     function isHost(eventId) {
       return isSignedIn() &&
-        get(/databases/$(database)/documents/events/$(eventId)).data.hostId == request.auth.uid;
-    }
-
-    // Events collection and subcollections
-    match /events/{eventId} {
-      // Host-only reads to event document
-      allow get, list: if isHost(eventId);
-      // For Stage 3, forbid client writes. Use backend HTTPS Functions/Admin SDK for all mutations.
-      allow create, update, delete: if false;
-
-      // Categories subcollection
-      match /categories/{categoryId} {
-        // Host-only reads
-        allow get, list: if isHost(eventId);
-        // For Stage 3, forbid client writes. Use backend endpoints.
-        allow create, update, delete: if false;
-      }
-
-      // Performances subcollection
-      match /performances/{performanceId} {
-        // Host-only reads
-        allow get, list: if isHost(eventId);
-        // For Stage 3, forbid client writes (Start/End/Release and other mutations must go through backend)
-        allow create, update, delete: if false;
-      }
-    }
-  }
-}

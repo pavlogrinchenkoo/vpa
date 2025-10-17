@@ -36,7 +36,8 @@
     "morgan": "^1.10.0",
     "swagger-jsdoc": "^6.2.8",
     "swagger-ui-express": "^5.0.1",
-    "zod": "^4.0.17"
+    "zod": "^4.0.17",
+    "exceljs": "^4.4.0"
   },
   "devDependencies": {
     "@types/cors": "^2.8.13",

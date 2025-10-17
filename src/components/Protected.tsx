@@ -42,15 +42,12 @@ export default function Protected({
           return;
         }
         const roleOk = requiredRole ? info.role === requiredRole : true;
-        // Only enforce event scope if backend returned eventId; if it's undefined, don't block access here
-        const eventOk = eventId ? (info.eventId ? info.eventId === eventId : true) : true;
-        console.log(roleOk, eventOk)
-        console.log(info.role, requiredRole)
+        // Event scoping is not enforced here because UserProfile doesn't include eventId.
+        // If needed later, extend /users/me to return event context and re-enable gating.
+        const eventOk = true;
         if (roleOk && eventOk) {
           if (mounted) setAuthorized(true);
         } else {
-          console.log("ffffff")
-
           router.replace(`/login?returnTo=${encodeURIComponent(returnTo)}`);
         }
       } catch {

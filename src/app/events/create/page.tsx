@@ -15,6 +15,8 @@ import {
   deletePerformance,
   type Performance,
   getEvent,
+  listBlocks,
+  type Block,
 } from "@/api/events.request";
 import { useToast } from "@/components/toast/ToastProvider";
 import EventSetupView from "@/components/views/EventSetupView/EventSetupView";
@@ -51,8 +53,14 @@ export default function CreateEventPage() {
   const [catColor, setCatColor] = useState("#2563eb");
   const [catWeightPct, setCatWeightPct] = useState<string>("20"); // show percent in UI
   const [catJudgeEmail, setCatJudgeEmail] = useState<string>("");
+  const [catBlockId, setCatBlockId] = useState<string>("");
   const [catSubmitting, setCatSubmitting] = useState(false);
   const [judgeEmailByCategory, setJudgeEmailByCategory] = useState<Record<string, string>>({});
+
+  // Blocks (become available after event is created)
+  const [blocks, setBlocks] = useState<Block[]>([]);
+  const [blocksLoading, setBlocksLoading] = useState(false);
+  const [blocksError, setBlocksError] = useState<string | null>(null);
 
   // Load categories when eventId becomes available
   useEffect(() => {
@@ -78,6 +86,17 @@ export default function CreateEventPage() {
       .catch(() => {
         // No-op; optional enrichment
       });
+  }, [eventId]);
+
+  // Load blocks for the event (used by categories form)
+  useEffect(() => {
+    if (!eventId) return;
+    setBlocksLoading(true);
+    setBlocksError(null);
+    listBlocks(eventId)
+      .then((list) => setBlocks(list || []))
+      .catch((e) => setBlocksError((e as Error).message || "Failed to load blocks"))
+      .finally(() => setBlocksLoading(false));
   }, [eventId]);
 
   // Performances state (Stage 3)
@@ -146,8 +165,8 @@ export default function CreateEventPage() {
     setCatColor(c.color || "#2563eb");
     setCatWeightPct(String(Math.round((c.weight || 0) * 100)));
     // Prefill judge email from local map (preferred) or category payload fallback
-    console.log(c);
-    setCatJudgeEmail(judgeEmailByCategory[c.id] ?? (c as any).judgeEmail ?? "");
+    setCatJudgeEmail(judgeEmailByCategory[c.id] ?? (c as unknown as { judgeEmail?: string | null })?.judgeEmail ?? "");
+    setCatBlockId((c as unknown as { blockId?: string | null })?.blockId || "");
   };
 
   const onDeleteCategory = async (id: string, name: string) => {
@@ -177,12 +196,14 @@ export default function CreateEventPage() {
       const normalized = pct / 100;
       const email = catJudgeEmail.trim();
       if (!email) throw new Error("Judge email is required");
+      if (!catBlockId) throw new Error("Select block for category");
       const res = await upsertCategory(eventId, {
         categoryId: editingId || undefined,
         name,
         color: catColor,
         weight: normalized,
         judgeEmail: email,
+        blockId: catBlockId,
       });
       setCategories((prev) => {
         const idx = prev.findIndex((x) => x.id === res.id);
@@ -198,6 +219,7 @@ export default function CreateEventPage() {
       setCatColor("#2563eb");
       setCatWeightPct("20");
       setCatJudgeEmail("");
+      setCatBlockId("");
     } catch (e) {
       const msg = (e as Error).message || "Failed to save category";
       setCatError(msg);
@@ -213,6 +235,7 @@ export default function CreateEventPage() {
     setCatColor("#2563eb");
     setCatWeightPct("20");
     setCatJudgeEmail("");
+    setCatBlockId("");
   };
 
   const onEditPerformance = (p: Performance) => {
@@ -347,6 +370,11 @@ export default function CreateEventPage() {
       catsLoading={catsLoading}
       categories={categories}
       judgeEmailByCategory={judgeEmailByCategory}
+      blocks={blocks}
+      blocksLoading={blocksLoading}
+      blocksError={blocksError}
+      catBlockId={catBlockId}
+      onCatBlockId={setCatBlockId}
       catError={catError}
       catSubmitting={catSubmitting}
       editingId={editingId}

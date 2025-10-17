@@ -12,6 +12,11 @@
   animation: sk 1.2s infinite;
 }
 
+/* Add spacing only between adjacent skeleton rows */
+.row + .row {
+  margin-top: var(--sk-gap, 8px);
+}
+
 @keyframes sk {
   0% { background-position: 180% 0; }
   100% { background-position: -20% 0; }

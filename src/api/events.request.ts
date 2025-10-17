@@ -11,6 +11,7 @@ export type UpdateEventRequest = {
   title?: string;
   date?: string | number;
   public?: boolean;
+  settings?: { blocksEnabled?: boolean; tieBreakBlockId?: string | null };
 };
 
 export type CreateEventResponse = { eventId: string };
@@ -35,6 +36,7 @@ export type Category = {
   judgeId?: string | null;
   judge?: JudgeModel;
   judgeEmail?: string | null;
+  blockId?: string | null;
   createdAt?: string;
   updatedAt?: string;
 };
@@ -50,7 +52,48 @@ export type UpsertCategoryRequest = {
   color: string;
   weight: number; // normalized 0..1
   judgeEmail?: string | null;
+  blockId: string;
 };
+
+// Blocks
+export type Block = {
+  id: string;
+  name: string;
+  key: string;
+  order: number;
+  color?: string | null;
+};
+
+export type CreateBlockRequest = {
+  name: string;
+  key: string;
+  order?: number;
+  color?: string | null;
+};
+
+export type UpdateBlockRequest = {
+  blockId: string;
+  name?: string;
+  key?: string;
+  order?: number;
+  color?: string | null;
+};
+
+export async function listBlocks(eventId: string): Promise<Block[]> {
+  return request.get<Block[]>(`/events/${encodeURIComponent(eventId)}/blocks`);
+}
+
+export async function createBlock(eventId: string, body: CreateBlockRequest): Promise<Block> {
+  return request.post<Block, CreateBlockRequest>(`/events/${encodeURIComponent(eventId)}/blocks`, body);
+}
+
+export async function updateBlock(eventId: string, body: UpdateBlockRequest): Promise<Block> {
+  return request.patch<Block, UpdateBlockRequest>(`/events/${encodeURIComponent(eventId)}/blocks`, body);
+}
+
+export async function deleteBlock(eventId: string, blockId: string): Promise<{ success: boolean }> {
+  return request.delete<{ success: boolean }>(`/events/${encodeURIComponent(eventId)}/blocks`, { blockId });
+}
 
 export type Performance = {
   id: string;
@@ -61,6 +104,8 @@ export type Performance = {
   startedAt?: string | null;
   evaluatedAt?: string | null;
   released?: boolean;
+  classification?: string | null;
+  location?: string | null;
 };
 
 export type AddPerformanceRequest = {
@@ -68,12 +113,16 @@ export type AddPerformanceRequest = {
   groupPasswordPlain: string;
   videoUrl?: string | null;
   videoStartTs?: number | null;
+  classification?: string | null;
+  location?: string | null;
 };
 
 export type UpdatePerformanceRequest = {
   name?: string;
   videoUrl?: string | null;
   videoStartTs?: number | null;
+  classification?: string | null;
+  location?: string | null;
 };
 
 export type SamplePoint = { t: number; v: number };
@@ -131,6 +180,7 @@ export async function getEvent(eventId: string): Promise<EventDetails> {
       judgeEmail: typeof rc.judgeEmail === "string"
         ? rc.judgeEmail
         : (judge && typeof judge.email === "string" ? judge.email : null),
+      blockId: typeof rc.blockId === "string" ? (rc.blockId as string) : (rc.blockId === null ? null : undefined),
     } as Category;
   }) : [];
 
@@ -149,6 +199,8 @@ export async function getEvent(eventId: string): Promise<EventDetails> {
       startedAt: (typeof rp.startedAt === "string" || rp.startedAt === null) ? (rp.startedAt as string | null) : null,
       evaluatedAt: (typeof rp.evaluatedAt === "string" || rp.evaluatedAt === null) ? (rp.evaluatedAt as string | null) : null,
       released: typeof rp.released === "boolean" ? rp.released : undefined,
+      classification: typeof rp.classification === "string" ? (rp.classification as string) : (rp.classification === null ? null : undefined),
+      location: typeof rp.location === "string" ? (rp.location as string) : (rp.location === null ? null : undefined),
     } as Performance;
   }) : [];
 
@@ -363,5 +415,138 @@ export async function deleteAudio(
   return request.post<{ success: boolean }, { path: string }>(
     `/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/audio/delete`,
     { path }
+  );
+}
+
+// --- Results & Leaderboard (admin views) ---
+
+// Result row per judge-category
+export type ResultCategoryEntry = {
+  categoryId: string;
+  categoryName: string;
+  color: string;
+  weight: number; // normalized 0..1
+  judgeId: string;
+  judgeName?: string | null;
+  // Stage 5 additions for display in UI
+  judgeDisplayName?: string | null;
+  weightDisplay?: string;
+  score: number; // 0..100
+};
+
+// Materialized performance result document
+export type PerformanceResultDoc = {
+  performanceId: string;
+  performanceName?: string;
+  classification?: string | null;
+  categories: ResultCategoryEntry[];
+  // Totals per block (keyed by blockId)
+  blocks?: Record<string, number>;
+  total: number; // 0..100
+  computedAt: string; // ISO
+};
+
+// Leaderboard row
+export type LeaderboardRow = {
+  performanceId: string;
+  performanceName: string;
+  classification: string | null;
+  total: number;
+  // Totals per block (keyed by blockId)
+  blocks?: Record<string, number>;
+  // Placements per block (1-based ranks within each block)
+  blockPlaces?: Record<string, number>;
+  placeOverall: number;
+  placeInClass?: number;
+  released?: boolean;
+  updatedAt?: string;
+};
+
+export type ExportExcelResponse = { url: string; path: string; expiresIn: number };
+
+export async function getPerformanceResult(
+  eventId: string,
+  performanceId: string
+): Promise<PerformanceResultDoc> {
+  // Prefer v=2 shape: { event, result }, but support legacy direct doc
+  const wire = await request.get<unknown>(
+    `/events/${encodeURIComponent(eventId)}/results/${encodeURIComponent(performanceId)}`,
+    { v: "2" }
+  );
+  const obj = wire as Record<string, unknown>;
+  if (obj && typeof obj === "object" && obj.result && typeof obj.result === "object") {
+    const result = obj.result as PerformanceResultDoc;
+    return result;
+  }
+  return wire as PerformanceResultDoc;
+}
+
+export async function getLeaderboard(
+  eventId: string,
+  opts?: { classification?: string; limit?: number }
+): Promise<LeaderboardRow[]> {
+  return request.get<LeaderboardRow[]>(
+    `/events/${encodeURIComponent(eventId)}/leaderboard`,
+    opts
+  );
+}
+
+// --- Stage 5: Rich Leaderboard payload (v2) ---
+export type LeaderboardCategoryMeta = {
+  categoryId: string;
+  categoryName: string;
+  color: string;
+  weight: number;
+  weightDisplay: string;
+  judgeId: string | null;
+  judgeDisplayName: string | null;
+  blockId: string | null;
+  // Optional for backward compatibility; derived from blocks list when available
+  blockKey?: string | null;
+  orderIndex: number;
+};
+
+export type LeaderboardSection = { classificationKey: string; classificationTitle: string };
+
+export type LeaderboardRowFull = LeaderboardRow & {
+  performanceLocation?: string;
+  scoresByCategory?: Record<string, number>;
+};
+
+export type LeaderboardFullResponse = {
+  event: { id: string; title: string; date: string; settings?: { blocksEnabled: boolean; tieBreakBlockId: string | null } };
+  blocks: Block[];
+  categories: LeaderboardCategoryMeta[];
+  sections: LeaderboardSection[];
+  rows: LeaderboardRowFull[];
+  updatedAt: string;
+};
+
+export async function getLeaderboardFull(
+  eventId: string,
+  opts?: { classification?: string; limit?: number }
+): Promise<LeaderboardFullResponse> {
+  const params: Record<string, string | number | boolean | null | undefined> = { ...(opts || {}), v: "2" };
+  return request.get<LeaderboardFullResponse>(
+    `/events/${encodeURIComponent(eventId)}/leaderboard`,
+    params
+  );
+}
+
+export async function exportEventExcel(eventId: string): Promise<ExportExcelResponse> {
+  return request.post<ExportExcelResponse, undefined>(
+    `/events/${encodeURIComponent(eventId)}/export-excel`
+  );
+}
+
+export type RecomputeEventResultsResponse = {
+  success: boolean;
+  recomputed: number; // number of performances reprocessed
+  leaderboard: number; // number of leaderboard entries updated
+};
+
+export async function recomputeEventResults(eventId: string): Promise<RecomputeEventResultsResponse> {
+  return request.post<RecomputeEventResultsResponse, undefined>(
+    `/events/${encodeURIComponent(eventId)}/recompute-results`
   );
 }

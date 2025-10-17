@@ -76,7 +76,7 @@ export function useEventStream(eventId: string, handlers: StreamHandlers = {}): 
       const expiresAt = now + Math.max(1, tok.expiresIn) * 1000;
       tokenRef.current = { access: tok.access, expiresAt, fetchedAt: now };
       if (DBG) {
-        // eslint-disable-next-line no-console
+         
         console.debug("[SSE] token acquired", { eventId, expIn: tok.expiresIn });
       }
       return { access: tok.access, expiresIn: tok.expiresIn, expiresAt };
@@ -97,7 +97,7 @@ export function useEventStream(eventId: string, handlers: StreamHandlers = {}): 
         const url = new URL(`${API_BASE}/events/${encodeURIComponent(eventId)}/stream`);
         url.searchParams.set("access", tok.access);
         if (DBG) {
-          // eslint-disable-next-line no-console
+           
           console.debug("[SSE] opening stream", { url: url.toString() });
         }
         const es = new EventSource(url.toString(), { withCredentials: false });
@@ -231,7 +231,7 @@ export function useEventStream(eventId: string, handlers: StreamHandlers = {}): 
 
         es.onopen = () => {
           if (DBG) {
-            // eslint-disable-next-line no-console
+             
             console.info("[SSE] open");
           }
           setState({ connecting: false, connected: true, error: null, fallback: false });
@@ -243,7 +243,7 @@ export function useEventStream(eventId: string, handlers: StreamHandlers = {}): 
 
         es.onerror = (ev) => {
           if (DBG) {
-            // eslint-disable-next-line no-console
+             
             console.warn("[SSE] error event", ev);
           }
           // Close and attempt reconnect with backoff
@@ -256,7 +256,7 @@ export function useEventStream(eventId: string, handlers: StreamHandlers = {}): 
         const status = (e && typeof e === "object" && "status" in (e as Record<string, unknown>)) ? (e as { status?: number }).status : undefined;
         const message = e instanceof Error ? e.message : "Stream connection failed";
         if (DBG) {
-          // eslint-disable-next-line no-console
+           
           console.error("[SSE] openWithToken failed", { status, message, error: e });
         }
         // On auth errors, stop retrying and enable fallback immediately

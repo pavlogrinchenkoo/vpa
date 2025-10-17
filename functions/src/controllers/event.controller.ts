@@ -121,6 +121,7 @@ export class EventController {
       const categories = cats.map((c) => ({
         ...c,
         judge: c.judgeId ? judgeMap.get(c.judgeId) || {uid: c.judgeId} : null,
+        blockId: (c as unknown as {blockId?: string})?.blockId || undefined,
       }));
 
       const eventNormalized = {
@@ -197,13 +198,17 @@ export class EventController {
         title: z.string().min(1).max(200).optional(),
         date: z.union([z.string(), z.number(), z.date()]).optional(),
         public: z.boolean().optional(),
+        settings: z.object({
+          blocksEnabled: z.boolean().optional(),
+          tieBreakBlockId: z.string().min(1).optional().nullable(),
+        }).optional(),
       });
       const body = patchSchema.parse(req.body || {});
-      if (!("title" in body) && !("date" in body) && !("public" in body)) {
+      if (!("title" in body) && !("date" in body) && !("public" in body) && !("settings" in body)) {
         throw new AppError("No updatable fields provided", 400, "VALIDATION_ERROR");
       }
 
-      const updatePayload: Partial<{title: string; date: admin.firestore.Timestamp; public: boolean}> = {};
+      const updatePayload: Partial<{title: string; date: admin.firestore.Timestamp; public: boolean; settings: {blocksEnabled?: boolean; tieBreakBlockId?: string | null}}> = {} as any;
       if (typeof body.title === "string") updatePayload.title = body.title;
       if (typeof body.public === "boolean") updatePayload.public = body.public;
       if (body.date !== undefined) {
@@ -213,6 +218,30 @@ export class EventController {
         else throw new AppError("Invalid date format", 400, "VALIDATION_ERROR");
         if (isNaN(d.getTime())) throw new AppError("Invalid date value", 400, "VALIDATION_ERROR");
         updatePayload.date = admin.firestore.Timestamp.fromDate(d);
+      }
+
+      // Merge settings if provided; validate tieBreakBlockId exists
+      if (body.settings) {
+        // Load current to merge
+        const current = await this.eventModel.get(eventId);
+        if (!current) throw new AppError("Event not found", 404, "EVENT_NOT_FOUND");
+        const curSettings = (current as unknown as {settings?: {blocksEnabled?: boolean; tieBreakBlockId?: string | null}}).settings || {};
+        const nextSettings: {blocksEnabled?: boolean; tieBreakBlockId?: string | null} = {...curSettings};
+        if (typeof body.settings.blocksEnabled === "boolean") nextSettings.blocksEnabled = body.settings.blocksEnabled;
+        if ("tieBreakBlockId" in body.settings) {
+          const v = body.settings.tieBreakBlockId;
+          if (typeof v === "string" && v.trim().length > 0) {
+            // Validate block exists
+            const {BlockModel} = await import("../models/blocks.model.js");
+            const bm = new BlockModel();
+            const b = await bm.get(eventId, v);
+            if (!b) throw new AppError("tieBreakBlockId does not reference an existing block", 400, "INVALID_TIE_BREAK_BLOCK_ID");
+            nextSettings.tieBreakBlockId = v;
+          } else if (v === null) {
+            nextSettings.tieBreakBlockId = null;
+          }
+        }
+        (updatePayload as any).settings = nextSettings;
       }
 
       const updated = await this.eventModel.update(eventId, updatePayload);
@@ -524,6 +553,7 @@ export class EventController {
                 updatedAt: c.updatedAt,
                 judge: c.judgeId ? (jm.get(c.judgeId) || {uid: c.judgeId}) : null,
                 judgeEmail: c.judgeId ? (jm.get(c.judgeId)?.email ?? null) : null,
+                blockId: (c as unknown as {blockId?: string})?.blockId || undefined,
               },
             });
           }

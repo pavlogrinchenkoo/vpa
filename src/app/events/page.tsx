@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { listEvents, type EventSummary } from "@/api/events.request";
 import { useToast } from "@/components/toast/ToastProvider";
 import EventsView from "./EventsView";
+import { getMe } from "@/api/users.request";
 
 export default function EventsLandingPage() {
   const router = useRouter();
@@ -13,6 +14,7 @@ export default function EventsLandingPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [items, setItems] = useState<EventSummary[]>([]);
+  const [isHost, setIsHost] = useState<boolean>(false);
 
   useEffect(() => {
     // Load events list on mount
@@ -27,6 +29,13 @@ export default function EventsLandingPage() {
       .finally(() => setLoading(false));
   }, [toast]);
 
+  useEffect(() => {
+    // Determine if current user is a host
+    getMe()
+      .then((me) => setIsHost(me?.role === "host"))
+      .catch(() => setIsHost(false));
+  }, []);
+
   const openEvent = () => {
     if (!eventId.trim()) {
       setError("Please enter an event ID.");
@@ -36,15 +45,31 @@ export default function EventsLandingPage() {
     router.push(`/event/${encodeURIComponent(eventId.trim())}`);
   };
 
+  const openAdminById = () => {
+    if (! eventId.trim()) {
+      setError("Please enter an event ID.");
+      return;
+    }
+    setError(null);
+    router.push(`/events/${encodeURIComponent(eventId.trim())}/admin/results`);
+  };
+
+  const openAdminForItem = (id: string) => {
+    router.push(`/events/${encodeURIComponent(id)}/admin/results`);
+  };
+
   return (
     <EventsView
       eventId={eventId}
+      isHost={isHost}
       error={error}
       loading={loading}
       items={items}
       onEventIdChange={setEventId}
       onOpenById={openEvent}
       onOpenItem={(id) => router.push(`/event/${encodeURIComponent(id)}`)}
+      onOpenAdminById={openAdminById}
+      onOpenAdminResults={openAdminForItem}
     />
   );
 }

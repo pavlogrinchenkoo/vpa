@@ -346,7 +346,7 @@ export default function HostAdminPage() {
         onStartPerformance={handleStart}
         onEndPerformance={handleEnd}
         onToggleRelease={handleToggleRelease}
-        onOpenResults={(id) => setResultsPerfId(id)}
+        onOpenResults={(id) => router.push(`/events/${encodeURIComponent(eventId)}/admin/results?performanceId=${encodeURIComponent(id)}`)}
         onCloseResults={() => setResultsPerfId(null)}
         resultsPerfId={resultsPerfId}
       />

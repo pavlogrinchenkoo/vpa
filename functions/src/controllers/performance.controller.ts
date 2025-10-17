@@ -9,22 +9,32 @@ import {PerformanceModel} from "../models/performances.js";
 import {hashPassword, verifyPassword as verifyPwd} from "../services/hash.service.js";
 import {randomBytes} from "crypto";
 import {signGroupAccess} from "../services/token.service.js";
+import {CategoryModel} from "../models/categories.js";
+import {ScoreModel} from "../models/scores.js";
+import {ResultsService} from "../services/results.service.js";
 
 const addPerformanceSchema = z.object({
   name: z.string().min(1).max(200),
   groupPasswordPlain: z.string().min(1),
   videoUrl: z.string().url().optional().nullable(),
   videoStartTs: z.number().int().nonnegative().optional().nullable(),
+  classification: z.string().max(32).optional().nullable(),
+  location: z.string().max(200).optional().nullable(),
 });
 
 const updatePerformanceSchema = z.object({
   name: z.string().min(1).max(200).optional(),
   videoUrl: z.string().url().optional().nullable(),
   videoStartTs: z.number().int().nonnegative().optional().nullable(),
+  classification: z.string().max(32).optional().nullable(),
+  location: z.string().max(200).optional().nullable(),
 });
 
 export class PerformanceController {
   private model = new PerformanceModel();
+  private categoryModel = new CategoryModel();
+  private scoreModel = new ScoreModel();
+  private resultsService = new ResultsService();
 
   list = withErrorHandling(
     async (req: Request, res: Response): Promise<void> => {
@@ -49,7 +59,7 @@ export class PerformanceController {
       if (!req.user?.uid) throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
       await assertHost(eventId, req.user.uid);
 
-      const {name, groupPasswordPlain, videoUrl, videoStartTs} = req.body as z.infer<typeof addPerformanceSchema>;
+      const {name, groupPasswordPlain, videoUrl, videoStartTs, classification, location} = req.body as z.infer<typeof addPerformanceSchema>;
       const groupPasswordHash = await hashPassword(groupPasswordPlain);
 
       const payload: Omit<Performance, "id" | "createdAt" | "updatedAt"> = {
@@ -61,6 +71,8 @@ export class PerformanceController {
         startedAt: null,
         evaluatedAt: null,
         released: false,
+        classification: typeof classification === "undefined" ? null : classification,
+        location: typeof location === "undefined" ? null : location,
       };
 
       const created = await this.model.create(eventId, payload);
@@ -80,11 +92,13 @@ export class PerformanceController {
       if (!req.user?.uid) throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
       await assertHost(eventId, req.user.uid);
 
-      const {name, videoUrl, videoStartTs} = req.body as z.infer<typeof updatePerformanceSchema>;
+      const {name, videoUrl, videoStartTs, classification, location} = req.body as z.infer<typeof updatePerformanceSchema>;
       const payload: Partial<Performance> = {
         name,
         videoUrl: videoUrl ?? undefined,
         videoStartTs: videoStartTs ?? undefined,
+        classification: (typeof classification === "undefined" ? undefined : (classification ?? null)),
+        location: (typeof location === "undefined" ? undefined : (location ?? null)),
       };
 
       const updated = await this.model.update(eventId, performanceId, payload);
@@ -134,11 +148,48 @@ export class PerformanceController {
       if (!perf) throw new AppError("Performance not found", 404, "PERFORMANCE_NOT_FOUND");
       assertStatus(perf, ["In Progress"]);
 
+      // Optional bypass via query ?force=true | 1
+      const force = (() => {
+        const v = (req.query?.force ?? "false").toString().toLowerCase();
+        return v === "true" || v === "1";
+      })();
+
+      if (!force) {
+        // Validate that every relevant category has at least one score
+        // Relevant = weight > 0; categories with zero weight are ignored in completeness check
+        const [categories, scores] = await Promise.all([
+          this.categoryModel.list(eventId),
+          this.scoreModel.listAll(eventId, performanceId),
+        ]);
+
+        const byJudge = new Map<string, Set<string>>(); // judgeUid -> set(categoryId)
+        for (const s of scores) {
+          const set = byJudge.get(s.judgeUid) || new Set<string>();
+          for (const it of s.items) set.add(it.categoryId);
+          byJudge.set(s.judgeUid, set);
+        }
+
+        const missing: Array<{id: string; name: string}> = [];
+        // Only require categories that are assigned to a judge and have positive weight
+        for (const c of categories.filter((c) => (typeof c.weight === "number" ? c.weight > 0 : true) && !!c.judgeId)) {
+          const set = byJudge.get(c.judgeId!);
+          if (!set || !set.has(c.id!)) missing.push({id: c.id!, name: c.name});
+        }
+        if (missing.length > 0) {
+          const list = missing.map((m) => m.name).join(", ");
+          throw new AppError(`Missing scores for categories: ${list}`, 422, "MISSING_CATEGORY_SCORES");
+        }
+      }
+
       const updated = await this.model.update(eventId, performanceId, {
         status: "Evaluated",
         evaluatedAt: serverTimestamp() as unknown as Performance["evaluatedAt"],
       });
       if (!updated) throw new AppError("Failed to end performance", 500, "END_PERFORMANCE_ERROR");
+
+      // Compute materialized results and update leaderboard (idempotent)
+      await this.resultsService.computePerformanceResults(eventId, performanceId);
+      await this.resultsService.computeEventLeaderboard(eventId);
       res.status(200).json(updated);
     },
     createValidationOptions(

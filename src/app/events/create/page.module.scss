@@ -1,210 +1,158 @@
-@use "../../../styles/components/section" as section;
-/* Page layout */
 .page {
-  max-width: 1100px;
+  max-width: 1040px;
   margin: 0 auto;
   padding: 28px 20px 40px;
-}
-
-.header {
-  margin-bottom: 18px;
-}
-.title {
-  margin: 0 0 6px;
-  font-size: 26px;
-  color: var(--text);
-}
-.subtitle {
-  margin: 0;
-  color: var(--muted);
-  font-size: 14px;
-}
-
-/* Sections */
-.section { @include section.card; margin-top: 18px; }
-.sectionDisabled {
-  position: relative;
-  opacity: 0.8;
-}
-.sectionHeader { @include section.header; }
-.sectionTitle { @include section.title; }
-.sectionNote { @include section.note; }
-.sectionBody { position: relative; @include section.body(28px); }
-
-/* Disabled overlay */
-.disabledOverlay {
-  position: absolute;
-  inset: 0;
   display: grid;
-  place-items: center;
-  background: color-mix(in oklab, var(--card) 60%, rgba(0,0,0,.2));
+  gap: 16px;
+}
+
+.header { display: grid; gap: 6px; }
+.title { margin: 0; font-size: 28px; font-weight: 800; color: var(--text); }
+.subtitle { margin: 0; color: var(--muted); font-size: 14px; }
+
+/* Card section */
+.section {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.06);
+  overflow: hidden;
+  position: relative;
+}
+.sectionHeader {
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklab, var(--card) 85%, #e5e7eb);
+}
+.sectionTitle { margin: 0; font-size: 18px; font-weight: 800; color: var(--text); }
+.sectionNote { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+.sectionBody { padding: 18px; }
+
+/* Disabled state */
+.sectionDisabled { opacity: .75; filter: grayscale(.12); }
+.disabledOverlay {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  background: color-mix(in oklab, var(--card) 70%, var(--bg));
   color: var(--muted);
   font-weight: 600;
   border-radius: 18px;
-  z-index: 1;
+  pointer-events: none;
 }
 
 /* Forms */
-.form { display: grid; gap: 16px; }
-.formInline .grid { align-items: end; }
-
+.form { display: grid; gap: 14px; }
+.formInline { margin-top: 12px; }
 .grid {
   display: grid;
-  gap: 16px;
   grid-template-columns: 1fr 1fr;
+  gap: 12px;
 }
-@media (max-width: 880px) {
-  .grid { grid-template-columns: 1fr; }
-}
+@media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
 
 .field { display: grid; gap: 6px; }
 .label { font-size: 13px; color: var(--muted); }
-
-.input, .datetime {
+.input, .select, .datetime {
   width: 100%;
   height: 44px;
   padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
   background: transparent;
   color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 10px;
   outline: none;
   transition: border .15s, box-shadow .15s, background .15s;
 }
-.input::placeholder { color: color-mix(in oklab, var(--muted) 85%, #cbd5e1); }
-.input:focus, .datetime:focus {
+.input:focus, .select:focus, .datetime:focus {
   border-color: var(--primary);
   box-shadow: 0 0 0 4px var(--ring);
   background: color-mix(in oklab, var(--card) 88%, #dbeafe);
 }
 
 .checkboxRow {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  user-select: none;
-  font-size: 14px;
-  color: var(--text);
+  display: inline-flex; align-items: center; gap: 10px;
+  color: var(--text); font-size: 14px;
 }
+.actions { display: flex; gap: 8px; justify-content: flex-end; }
 
-/* Feedback */
+/* Alerts */
 .error, .success {
-  padding: 10px 12px;
-  border-radius: 10px;
-  font-size: 14px;
+  padding: 10px 12px; border-radius: 12px; font-size: 14px; font-weight: 600;
+  border: 1px solid;
 }
 .error {
-  border: 1px solid color-mix(in oklab, var(--danger) 45%, var(--border));
+  border-color: color-mix(in oklab, var(--danger) 45%, var(--border));
   background: color-mix(in oklab, var(--danger) 8%, var(--card));
-  color: color-mix(in oklab, var(--danger) 80%, #000);
+  color: color-mix(in oklab, var(--danger) 85%, #000);
 }
 .success {
-  border: 1px solid color-mix(in oklab, var(--primary) 45%, var(--border));
+  border-color: color-mix(in oklab, var(--primary) 45%, var(--border));
   background: color-mix(in oklab, var(--primary) 10%, var(--card));
-  color: color-mix(in oklab, var(--primary) 80%, #000);
-}
-
-/* Buttons */
-.actions { display: flex; gap: 10px; }
-.btn {
-  height: 40px;
-  padding: 0 14px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: transparent;
   color: var(--text);
-  font-weight: 600;
-  cursor: pointer;
-  transition: background .15s, color .15s, border .15s, transform .02s;
 }
-.btn:hover { background: color-mix(in oklab, var(--card) 85%, #e5e7eb); }
-.btn:active { transform: translateY(1px); }
-.btnPrimary {
-  background: var(--primary);
-  border-color: transparent;
-  color: #fff;
-  box-shadow: 0 6px 20px color-mix(in oklab, var(--primary) 35%, transparent);
-}
-.btnPrimary:hover { background: color-mix(in oklab, var(--primary) 90%, var(--primary-600)); }
 
-/* List (table-like) */
+/* Lists (Categories / Blocks / Performances) */
 .listHeaderRow,
 .listRow {
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr 2fr 1.4fr;
-  gap: 12px;
   align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
 }
 .listHeaderRow {
-  padding: 10px 6px;
   color: var(--muted);
   font-size: 12px;
-  border-bottom: 1px solid var(--border);
+  font-weight: 700;
+  border-bottom: 1px dashed var(--border);
 }
-.listBody { display: grid; gap: 0; padding-bottom: 18px }
+.listBody { display: grid; gap: 8px; margin-top: 8px; }
+
 .listRow {
-  padding: 12px 6px;
-  border-bottom: 1px solid var(--border);
-}
-.listColName { font-weight: 600; color: var(--text); }
-.listColSmall { color: var(--text); }
-.listColJudge { color: var(--muted); }
-.listColActions { display: flex; gap: 8px; justify-content: flex-end; }
-
-@media (max-width: 920px) {
-  .listHeaderRow { display: none; }
-  .listRow {
-    grid-template-columns: 1fr;
-    gap: 4px;
-  }
-  .listColActions { justify-content: flex-start; }
-}
-
-/* Bits */
-.colorDot {
-  display: inline-block;
-  width: 12px; height: 12px;
-  border-radius: 99px;
   border: 1px solid var(--border);
-  margin-right: 6px;
-  vertical-align: -1px;
+  border-radius: 12px;
+  background: var(--card);
+}
+
+/* Categories / default columns: 2fr 1fr 1fr 1fr 2fr auto */
+.listHeaderRow:not(.perf):not(.blocks),
+.listRow:not(.perf):not(.blocks) {
+  /* Fix actions column to a constant width so header/body align perfectly */
+  grid-template-columns: 2fr 1fr 1fr 1fr 2fr 160px;
+}
+
+/* Blocks: 2fr 1fr 1fr 1fr 1fr auto */
+.listHeaderRow.blocks,
+.listRow.blocks {
+  grid-template-columns: 2fr 1fr 1fr 1fr 1fr 160px;
+}
+
+/* Performances: 1.6fr .9fr .9fr 2fr .9fr .9fr auto */
+.listHeaderRow.perf,
+.listRow.perf {
+  grid-template-columns: 1.6fr .9fr .9fr 2fr .9fr .9fr 160px;
+}
+
+.listColName { font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.listColSmall { color: var(--text); }
+.listColJudge { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.listColActions { display: inline-flex; gap: 6px; justify-content: flex-end; }
+
+/* Small bits */
+.placeholderText { color: var(--muted); padding: 4px 2px; }
+.colorDot {
+  display: inline-block; width: 10px; height: 10px; border-radius: 999px; border: 1px solid var(--border);
+  vertical-align: middle; margin-right: 6px;
 }
 .statusBadge {
-  display: inline-block;
-  padding: 2px 8px;
-  font-size: 12px;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--primary) 12%, var(--card));
-  color: var(--text);
-  border: 1px solid color-mix(in oklab, var(--primary) 30%, var(--border));
+  display: inline-block; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border);
+  font-size: 12px; line-height: 18px; color: var(--text);
+  background: color-mix(in oklab, var(--muted) 16%, var(--card));
 }
 
-.placeholderText {
-  padding: 12px 6px;
-  color: var(--muted);
-}
+/* Minor helpers for inputs inside grid rows */
+.listRow input[type="radio"] { width: 16px; height: 16px; }
 
-/* Skeletons */
-.skeletonRow {
-  height: 44px;
-  border-bottom: 1px solid var(--border);
-  background:
-          linear-gradient(90deg,
-                  transparent, color-mix(in oklab, var(--card) 70%, #e5e7eb), transparent);
-  background-size: 200% 100%;
-  animation: sk 1.2s infinite;
-}
-@keyframes sk {
-  0% { background-position: 180% 0; }
-  100% { background-position: -20% 0; }
-}
-
-/* Loading page */
-.loadingWrap {
-  min-height: 40vh;
-  display: grid; place-items: center;
-}
-.loadingText {
-  color: var(--muted);
-  font-size: 14px;
-}
+/* Make ghost/danger buttons inside list rows visually tighter */
+.listColActions :global(button[variant="ghost"]),
+.listColActions :global(button[data-variant="ghost"]) { padding-inline: 10px; }
+.listColActions :global(button[variant="danger"]),
+.listColActions :global(button[data-variant="danger"]) { padding-inline: 10px; }

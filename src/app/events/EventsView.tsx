@@ -18,10 +18,13 @@ export type EventsViewProps = {
   onEventIdChange: (v: string) => void;
   onOpenById: () => void;
   onOpenItem: (id: string) => void;
+  isHost?: boolean;
+  onOpenAdminById?: () => void;
+  onOpenAdminResults?: (id: string) => void;
 };
 
 export default function EventsView(props: EventsViewProps) {
-  const {eventId, error, loading, items, onEventIdChange, onOpenById, onOpenItem} = props;
+  const {eventId, error, loading, items, onEventIdChange, onOpenById, onOpenItem, isHost, onOpenAdminById, onOpenAdminResults} = props;
 
   return (
     <div className={styles.page}>
@@ -45,6 +48,9 @@ export default function EventsView(props: EventsViewProps) {
 
       <div className={styles.actions}>
         <Button onClick={onOpenById}>Open</Button>
+        {isHost && (
+          <Button variant="ghost" onClick={onOpenAdminById}>Open Admin Results</Button>
+        )}
       </div>
 
       <section className={styles.section}>
@@ -67,6 +73,9 @@ export default function EventsView(props: EventsViewProps) {
                 </div>
                 <div>
                   <Button variant="ghost" onClick={() => onOpenItem(it.id)}>Open</Button>
+                  {isHost && onOpenAdminResults && (
+                    <Button variant="ghost" onClick={() => onOpenAdminResults(it.id)}>Admin Results</Button>
+                  )}
                 </div>
               </div>
             ))

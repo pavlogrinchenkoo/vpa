@@ -14,6 +14,11 @@ import {
   deletePerformance as deletePerf,
   type Category,
   type Performance,
+  type Block,
+  listBlocks,
+  createBlock,
+  updateBlock,
+  deleteBlock,
 } from "@/api/events.request";
 
 export default function EditEventPage() {
@@ -42,6 +47,7 @@ export default function EditEventPage() {
   const [catColor, setCatColor] = useState("#2563eb");
   const [catWeightPct, setCatWeightPct] = useState<string>("20");
   const [catJudgeEmail, setCatJudgeEmail] = useState<string>("");
+  const [catBlockId, setCatBlockId] = useState<string>("");
   const [catSubmitting, setCatSubmitting] = useState(false);
   const [judgeEmailByCategory, setJudgeEmailByCategory] = useState<Record<string, string>>({});
 
@@ -55,6 +61,19 @@ export default function EditEventPage() {
   const [perfPassword, setPerfPassword] = useState("");
   const [perfVideoUrl, setPerfVideoUrl] = useState("");
   const [perfVideoStart, setPerfVideoStart] = useState<string>("");
+  const [perfClassification, setPerfClassification] = useState<string>("");
+  const [perfLocation, setPerfLocation] = useState<string>("");
+
+  // Blocks manager
+  const [blocks, setBlocks] = useState<Block[]>([]);
+  const [blocksLoading, setBlocksLoading] = useState(false);
+  const [blocksError, setBlocksError] = useState<string | null>(null);
+  const [blockEditingId, setBlockEditingId] = useState<string | null>(null);
+  const [blockName, setBlockName] = useState<string>("");
+  const [blockKey, setBlockKey] = useState<string>("");
+  const [blockColor, setBlockColor] = useState<string>("");
+  const [blockOrder, setBlockOrder] = useState<string>("");
+  const [tieBreakBlockId, setTieBreakBlockId] = useState<string | null>(null);
 
   // Initial load
   useEffect(() => {
@@ -88,6 +107,7 @@ export default function EditEventPage() {
           weight: typeof c.weight === "number" ? c.weight : 0,
           judgeId: typeof c.judgeId === "string" ? c.judgeId : (c.judgeId ?? null),
           judgeEmail: typeof c.judgeEmail === "string" ? c.judgeEmail : (c.judge && c.judge.email ? String(c.judge.email) : null),
+          blockId: c.blockId ?? null,
         }));
         const perfs = (ev.performances || []).map((p: Performance) => {
           const raw = String(p.status ?? "Pending");
@@ -101,6 +121,8 @@ export default function EditEventPage() {
             startedAt: (typeof p.startedAt === "string" || p.startedAt === null) ? p.startedAt : null,
             evaluatedAt: (typeof p.evaluatedAt === "string" || p.evaluatedAt === null) ? p.evaluatedAt : null,
             released: typeof p.released === "boolean" ? p.released : undefined,
+            classification: p.classification ?? null,
+            location: p.location ?? null,
           } as Performance;
         });
         setCategories(cats as Category[]);
@@ -114,6 +136,19 @@ export default function EditEventPage() {
           }
         });
         setJudgeEmailByCategory(judgeMap);
+        // Load blocks list
+        setBlocksLoading(true); setBlocksError(null);
+        try {
+          const bl = await listBlocks(eventId);
+          if (!cancelled) setBlocks(bl);
+        } catch (e) {
+          if (!cancelled) setBlocksError((e as Error)?.message || "Failed to load blocks");
+        } finally {
+          if (!cancelled) setBlocksLoading(false);
+        }
+        // Read tie-break from event settings if available
+        const settings = (ev as unknown as { settings?: { tieBreakBlockId?: string | null } }).settings;
+        setTieBreakBlockId(settings?.tieBreakBlockId ?? null);
       } catch (e) {
         const msg = e instanceof Error ? e.message : "Failed to load event";
         setError(msg);
@@ -158,6 +193,8 @@ export default function EditEventPage() {
     setPerfPassword("");
     setPerfVideoUrl("");
     setPerfVideoStart("");
+    setPerfClassification("");
+    setPerfLocation("");
   };
 
   // Category actions
@@ -167,6 +204,7 @@ export default function EditEventPage() {
     setCatColor(c.color || "#2563eb");
     setCatWeightPct(String(Math.round((c.weight || 0) * 100)));
     setCatJudgeEmail(judgeEmailByCategory[c.id] ?? (c as Category).judgeEmail ?? "");
+    setCatBlockId(c.blockId ? String(c.blockId) : "");
   };
 
   const onDeleteCategory = async (id: string, name: string) => {
@@ -194,12 +232,14 @@ export default function EditEventPage() {
       const normalized = pct / 100;
       const email = catJudgeEmail.trim();
       if (!email) throw new Error("Judge email is required");
+      if (!catBlockId) throw new Error("Select a block for the category");
       const res = await upsertCategory(eventId, {
         categoryId: editingId || undefined,
         name,
         color: catColor,
         weight: normalized,
         judgeEmail: email,
+        blockId: catBlockId,
       });
       setCategories(prev => {
         const idx = prev.findIndex(x => x.id === res.id);
@@ -211,6 +251,7 @@ export default function EditEventPage() {
       setCatColor("#2563eb");
       setCatWeightPct("20");
       setCatJudgeEmail("");
+      setCatBlockId("");
     } catch (e) {
       const msg = (e as Error).message || "Failed to save category";
       setCatError(msg);
@@ -226,6 +267,7 @@ export default function EditEventPage() {
     setCatColor("#2563eb");
     setCatWeightPct("20");
     setCatJudgeEmail("");
+    setCatBlockId("");
   };
 
   // Performances actions
@@ -235,6 +277,8 @@ export default function EditEventPage() {
     setPerfVideoUrl(p.videoUrl || "");
     setPerfVideoStart(typeof p.videoStartTs === "number" && !Number.isNaN(p.videoStartTs) ? String(p.videoStartTs) : "");
     setPerfPassword("");
+    setPerfClassification((p.classification ?? "") as string);
+    setPerfLocation((p.location ?? "") as string);
   };
 
   const onDeletePerformance = async (id: string, name: string) => {
@@ -265,6 +309,8 @@ export default function EditEventPage() {
           name,
           videoUrl: perfVideoUrl ? perfVideoUrl.trim() : null,
           videoStartTs: start,
+          classification: (perfClassification.trim() === "" ? null : perfClassification.trim()),
+          location: (perfLocation.trim() === "" ? null : perfLocation.trim()),
         });
         setPerformances(prev => prev.map(x => (x.id === updated.id ? updated : x)));
       } else {
@@ -274,6 +320,8 @@ export default function EditEventPage() {
           groupPasswordPlain: perfPassword.trim(),
           videoUrl: perfVideoUrl ? perfVideoUrl.trim() : null,
           videoStartTs: start,
+          classification: (perfClassification.trim() === "" ? null : perfClassification.trim()),
+          location: (perfLocation.trim() === "" ? null : perfLocation.trim()),
         });
         setPerformances(prev => [created, ...prev]);
       }
@@ -283,6 +331,8 @@ export default function EditEventPage() {
       setPerfPassword("");
       setPerfVideoUrl("");
       setPerfVideoStart("");
+      setPerfClassification("");
+      setPerfLocation("");
     } catch (e) {
       const msg = (e as Error).message || "Failed to save performance";
       setPerfError(msg);
@@ -305,6 +355,8 @@ export default function EditEventPage() {
     if (pct !== 100) { toast.error("The total categories weight must be exactly 100%."); return; }
     router.push(`/event/${encodeURIComponent(eventId)}/host`);
   };
+
+  // Note: blocks are loaded in initial loadAll(); tie-break is set from event settings there as well.
 
   return (
     <EventSetupView
@@ -331,6 +383,9 @@ export default function EditEventPage() {
       catsLoading={catsLoading}
       categories={categories}
       judgeEmailByCategory={judgeEmailByCategory}
+      blocks={blocks}
+      blocksLoading={blocksLoading}
+      blocksError={blocksError}
       catError={catError}
       catSubmitting={catSubmitting}
       editingId={editingId}
@@ -338,6 +393,7 @@ export default function EditEventPage() {
       catColor={catColor}
       catWeightPct={catWeightPct}
       catJudgeEmail={catJudgeEmail}
+      catBlockId={catBlockId}
       onEditCategory={onEditCategory}
       onDeleteCategory={onDeleteCategory}
       onCategorySubmit={onCategorySubmit}
@@ -345,6 +401,7 @@ export default function EditEventPage() {
       onCatColor={setCatColor}
       onCatWeight={setCatWeightPct}
       onCatJudgeEmail={setCatJudgeEmail}
+      onCatBlockId={setCatBlockId}
       onCancelCategoryEdit={onCancelCategoryEdit}
 
       perfsLoading={perfsLoading}
@@ -356,6 +413,8 @@ export default function EditEventPage() {
       perfPassword={perfPassword}
       perfVideoUrl={perfVideoUrl}
       perfVideoStart={perfVideoStart}
+      perfClassification={perfClassification}
+      perfLocation={perfLocation}
       onEditPerformance={onEditPerformance}
       onDeletePerformance={onDeletePerformance}
       onPerformanceSubmit={onPerformanceSubmit}
@@ -363,7 +422,67 @@ export default function EditEventPage() {
       onPerfPassword={setPerfPassword}
       onPerfVideoUrl={setPerfVideoUrl}
       onPerfVideoStart={setPerfVideoStart}
+      onPerfClassification={setPerfClassification}
+      onPerfLocation={setPerfLocation}
       onCancelPerformanceEdit={onCancelPerformanceEdit}
+
+      // Blocks manager handlers
+      blockEditingId={blockEditingId}
+      blockName={blockName}
+      blockKey={blockKey}
+      blockColor={blockColor}
+      blockOrder={blockOrder}
+      onBlockName={setBlockName}
+      onBlockKey={setBlockKey}
+      onBlockColor={setBlockColor}
+      onBlockOrder={setBlockOrder}
+      onEditBlock={(id) => {
+        setBlockEditingId(id);
+        const b = blocks.find(x => x.id === id);
+        if (!b) return;
+        setBlockName(b.name || "");
+        setBlockKey(b.key || "");
+        setBlockColor((b.color || "") as string);
+        setBlockOrder(String(b.order ?? ""));
+      }}
+      onDeleteBlock={async (id) => {
+        try {
+          await deleteBlock(eventId, id);
+          setBlocks(prev => prev.filter(x => x.id !== id));
+        } catch (e) {
+          toast.error((e as Error)?.message || 'Failed to delete block');
+        }
+      }}
+      onSubmitBlock={async (e) => {
+        e.preventDefault();
+        try {
+          if (!blockName.trim()) throw new Error('Enter block name');
+          if (!blockKey.trim()) throw new Error('Enter block key');
+          const ord = blockOrder.trim() === '' ? undefined : Number(blockOrder);
+          if (typeof ord !== 'undefined' && (!Number.isFinite(ord) || ord < 0)) throw new Error('Order must be a non-negative number');
+          if (blockEditingId) {
+            const b = await updateBlock(eventId, { blockId: blockEditingId, name: blockName.trim(), key: blockKey.trim(), order: ord, color: blockColor || null });
+            setBlocks(prev => prev.map(x => x.id === b.id ? b : x));
+          } else {
+            const b = await createBlock(eventId, { name: blockName.trim(), key: blockKey.trim(), order: ord, color: blockColor || null });
+            setBlocks(prev => [...prev, b].sort((a, c) => (a.order - c.order)));
+          }
+          setBlockEditingId(null);
+          setBlockName(''); setBlockKey(''); setBlockColor(''); setBlockOrder('');
+        } catch (e2) {
+          toast.error((e2 as Error)?.message || 'Failed to save block');
+        }
+      }}
+      tieBreakBlockId={tieBreakBlockId}
+      onTieBreakChange={async (id) => {
+        try {
+          setTieBreakBlockId(id);
+          await updateEvent(eventId, { settings: { tieBreakBlockId: id } });
+          toast.success('Tie-break updated');
+        } catch (e) {
+          toast.error((e as Error)?.message || 'Failed to update tie-break');
+        }
+      }}
     />
   );
 }

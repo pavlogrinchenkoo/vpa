@@ -9,6 +9,11 @@ export interface Event {
   public: boolean;
   hostId: string;
   released: boolean;
+  // Optional event-level settings
+  settings?: {
+    blocksEnabled?: boolean;
+    tieBreakBlockId?: string | null;
+  };
   createdAt?: admin.firestore.Timestamp;
   updatedAt?: admin.firestore.Timestamp;
 }
@@ -19,6 +24,19 @@ export interface Category {
   color: string;
   weight: number; // store normalized 0..1
   judgeId: string | null; // uid or null
+  // Required block reference
+  blockId: string;
+  createdAt?: admin.firestore.Timestamp;
+  updatedAt?: admin.firestore.Timestamp;
+}
+
+// Event block (e.g., Music or Visual). User-managed list under events/{eventId}/blocks
+export interface Block {
+  id?: string;
+  name: string; // display name
+  key: string;  // stable key, unique per event (e.g., "music", "visual")
+  order: number; // ordering within the event
+  color?: string | null; // optional color used in UI headers
   createdAt?: admin.firestore.Timestamp;
   updatedAt?: admin.firestore.Timestamp;
 }
@@ -33,6 +51,10 @@ export interface Performance {
   startedAt?: admin.firestore.Timestamp | null;
   evaluatedAt?: admin.firestore.Timestamp | null;
   released?: boolean;
+  // Optional classification key for leaderboard sections
+  classification?: string | null;
+  // Optional location display (shown in leaderboard rows)
+  location?: string | null;
   createdAt?: admin.firestore.Timestamp;
   updatedAt?: admin.firestore.Timestamp;
 }

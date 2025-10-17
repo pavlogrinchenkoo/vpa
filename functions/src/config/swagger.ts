@@ -240,6 +240,13 @@ const options: swaggerJsdoc.Options = {
             released: {type: "boolean"},
             createdAt: {type: "string", format: "date-time"},
             updatedAt: {type: "string", format: "date-time"},
+            settings: {
+              type: "object",
+              properties: {
+                blocksEnabled: {type: "boolean"},
+                tieBreakBlockId: {oneOf: [{type: "string"}, {type: "null"}]},
+              },
+            },
           },
         },
         CreateEventRequest: {
@@ -263,9 +270,25 @@ const options: swaggerJsdoc.Options = {
             updatedAt: {type: "string", format: "date-time"},
           },
         },
+        Block: {
+          type: "object",
+          properties: {
+            id: {type: "string"},
+            name: {type: "string"},
+            key: {type: "string"},
+            order: {oneOf: [{type: "integer"}, {type: "null"}]},
+            color: {oneOf: [{type: "string"}, {type: "null"}]},
+            createdAt: {oneOf: [{type: "string", format: "date-time"}, {type: "null"}]},
+            updatedAt: {oneOf: [{type: "string", format: "date-time"}, {type: "null"}]},
+          },
+        },
+        BlocksListResponse: {
+          type: "array",
+          items: {$ref: "#/components/schemas/Block"},
+        },
         UpsertCategoryRequest: {
           type: "object",
-          required: ["name", "color", "weight"],
+          required: ["name", "color", "weight", "blockId"],
           properties: {
             categoryId: {type: "string", description: "Provide to update; omit to create"},
             name: {type: "string"},
@@ -275,6 +298,7 @@ const options: swaggerJsdoc.Options = {
               oneOf: [{type: "string", format: "email"}, {type: "null"}],
               description: "Optional judge email; will be resolved to judgeId server-side",
             },
+            blockId: {type: "string", description: "Block ID this category belongs to"},
           },
         },
         DeleteCategoryRequest: {
@@ -410,6 +434,7 @@ const options: swaggerJsdoc.Options = {
                       name: {type: "string"},
                       order: {oneOf: [{type: "integer"}, {type: "null"}]},
                       judgeId: {oneOf: [{type: "string"}, {type: "null"}]},
+                      blockId: {oneOf: [{type: "string"}, {type: "null"}]},
                       updatedAt: {oneOf: [{type: "integer"}, {type: "null"}]},
                     },
                   },
@@ -584,6 +609,61 @@ const options: swaggerJsdoc.Options = {
             role: {type: "string", enum: ["public"]},
             aggregate: {$ref: "#/components/schemas/ScoresAggregate"},
           },
+        },
+        // --- Results & Leaderboard Schemas ---
+        ResultCategoryEntry: {
+          type: "object",
+          properties: {
+            categoryId: {type: "string"},
+            categoryName: {type: "string"},
+            color: {type: "string"},
+            weight: {type: "number", minimum: 0, maximum: 1},
+            judgeId: {type: "string"},
+            judgeName: {oneOf: [{type: "string"}, {type: "null"}]},
+            score: {type: "number", minimum: 0, maximum: 100},
+          },
+          required: ["categoryId", "categoryName", "color", "weight", "judgeId", "score"],
+        },
+        PerformanceResultDoc: {
+          type: "object",
+          properties: {
+            performanceId: {type: "string"},
+            categories: {type: "array", items: {$ref: "#/components/schemas/ResultCategoryEntry"}},
+            blocks: {
+              type: "object",
+              description: "Totals by blockId",
+              additionalProperties: {type: "number", minimum: 0, maximum: 100},
+            },
+            total: {type: "number", minimum: 0, maximum: 100},
+            computedAt: {type: "string", format: "date-time"},
+          },
+          required: ["performanceId", "categories", "total", "computedAt"],
+        },
+        LeaderboardDoc: {
+          type: "object",
+          properties: {
+            performanceId: {type: "string"},
+            performanceName: {type: "string"},
+            classification: {oneOf: [{type: "string"}, {type: "null"}]},
+            total: {type: "number", minimum: 0, maximum: 100},
+            blocks: {
+              type: "object",
+              description: "Totals by blockId",
+              additionalProperties: {type: "number", minimum: 0, maximum: 100},
+            },
+            placeOverall: {type: "integer", minimum: 1},
+            placeInClass: {type: "integer", minimum: 1},
+          },
+          required: ["performanceId", "performanceName", "total", "placeOverall"],
+        },
+        ExportExcelResponse: {
+          type: "object",
+          properties: {
+            url: {type: "string"},
+            path: {type: "string"},
+            expiresIn: {type: "integer"},
+          },
+          required: ["url", "path", "expiresIn"],
         },
         AddPerformanceRequest: {
           type: "object",
