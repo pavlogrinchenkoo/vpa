@@ -53,7 +53,26 @@ function readCookie(name: string): string | null {
 }
 
 function buildUrl(path: string, params?: RequestOptions["params"]): string {
-  const url = new URL(path.startsWith("http") ? path : `${API_BASE}${path}`);
+  // Resolve base taking into account relative API_BASE like "/api"
+  let base = API_BASE.replace(/\/+$/, "");
+  if (!path.startsWith("http")) {
+    if (API_BASE.startsWith("/")) {
+      const origin = isClient()
+        ? window.location.origin
+        : (process.env.NEXT_PUBLIC_SITE_ORIGIN || "http://localhost:3000");
+      base = origin.replace(/\/+$/, "") + API_BASE; // origin + "/api"
+    }
+    const abs = `${base.replace(/\/+$/, "")}/${path.replace(/^\/+/, "")}`;
+    const url = new URL(abs);
+    if (params) {
+      for (const [k, v] of Object.entries(params)) {
+        if (v === undefined || v === null) continue;
+        url.searchParams.set(k, String(v));
+      }
+    }
+    return url.toString();
+  }
+  const url = new URL(path);
   if (params) {
     for (const [k, v] of Object.entries(params)) {
       if (v === undefined || v === null) continue;
@@ -155,8 +174,8 @@ async function coreRequest<TResp = unknown, TBody = unknown>(opts: RequestOption
       typeof payload === "object" && payload !== null && "message" in payload
         ? String((payload as { message?: unknown }).message ?? `HTTP ${resp.status}`)
         : typeof payload === "string"
-        ? payload
-        : `HTTP ${resp.status}`;
+          ? payload
+          : `HTTP ${resp.status}`;
     const code =
       typeof payload === "object" && payload !== null && "code" in payload
         ? String((payload as { code?: unknown }).code ?? "")

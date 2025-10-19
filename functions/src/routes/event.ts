@@ -1146,7 +1146,7 @@ router.post("/:eventId/verify-group-code", participantController.verifyGroupCode
  * /events/{eventId}/participant/{performanceId}/summary:
  *   get:
  *     summary: Participant Results Summary
- *     description: Requires group access token. Provide token in Authorization: Bearer <token> or as ?access=.
+ *     description: "Requires group access token. Provide token in Authorization: Bearer <token> or as ?access=."
  *     tags: [Events, Participant]
  *     parameters:
  *       - in: path
@@ -1176,7 +1176,7 @@ router.get("/:eventId/participant/:performanceId/summary", participantAccess, pa
  * /events/{eventId}/participant/{performanceId}/timeline:
  *   get:
  *     summary: Participant Timeline (video/audio/samples sync info)
- *     description: Requires group access token. Provides startedAt, durationMs, optional video info, judge audio meta (audioUrl, offsetMs, durationSec) and downsampled slider samples.
+ *     description: "Requires group access token. Provides startedAt, durationMs, optional video info, judge audio meta (audioUrl, offsetMs, durationSec) and downsampled slider samples."
  *     tags: [Events, Participant]
  *     parameters:
  *       - in: path
@@ -1354,6 +1354,7 @@ router.post("/:eventId/performances/:performanceId/audio/upload-url", authentica
  *         description: Deleted (idempotent)
  *       401:
  *         description: Unauthorized
+ *       403:
  *         description: Forbidden
  *       404:
  *         description: Event or performance not found

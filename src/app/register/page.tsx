@@ -25,7 +25,7 @@ export default function RegisterPage() {
     try {
       const auth = await signUp(email, password);
       const user = await getUserById(auth.uid);
-      router.replace(user ? "/" : "/select-role");
+      router.replace(user ? "/events" : "/select-role");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Registration failed");
     } finally {

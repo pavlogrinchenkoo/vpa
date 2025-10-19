@@ -122,7 +122,8 @@ export class EventController {
     async (req: Request, res: Response): Promise<void> => {
       const q = typeof req.query.q === "string" ? req.query.q : undefined;
       const uid = req.user?.uid;
-      const items = await this.eventModel.listSmall({uid, q});
+      const email = (req.user as {email?: string | null} | undefined)?.email || undefined;
+      const items = await this.eventModel.listSmall({uid, q, email});
       const normalized = items.map((it) => ({
         ...it,
         date: (it.date as admin.firestore.Timestamp).toDate().toISOString(),

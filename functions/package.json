@@ -22,7 +22,7 @@
     "smoke:sse": "tsx scripts/sseToken.smoke.ts"
   },
   "engines": {
-    "node": "22"
+    "node": "20"
   },
   "dependencies": {
     "axios": "^1.11.0",

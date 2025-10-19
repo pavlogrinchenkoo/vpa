@@ -16,6 +16,10 @@ import {
   type Performance,
   getEvent,
   listBlocks,
+  createBlock,
+  updateBlock,
+  deleteBlock,
+  updateEvent,
   type Block,
 } from "@/api/events.request";
 import { useToast } from "@/components/toast/ToastProvider";
@@ -62,6 +66,14 @@ export default function CreateEventPage() {
   const [blocksLoading, setBlocksLoading] = useState(false);
   const [blocksError, setBlocksError] = useState<string | null>(null);
 
+  // Blocks form state (enabled after event is created)
+  const [blockEditingId, setBlockEditingId] = useState<string | null>(null);
+  const [blockName, setBlockName] = useState<string>("");
+  const [blockKey, setBlockKey] = useState<string>("");
+  const [blockColor, setBlockColor] = useState<string>("");
+  const [blockOrder, setBlockOrder] = useState<string>("");
+  const [tieBreakBlockId, setTieBreakBlockId] = useState<string | null>(null);
+
   // Load categories when eventId becomes available
   useEffect(() => {
     if (!eventId) return;
@@ -82,6 +94,11 @@ export default function CreateEventPage() {
           if (c.id && c.judgeEmail) map[c.id] = c.judgeEmail;
         });
         setJudgeEmailByCategory(map);
+        // Initialize tie-break from event settings if available
+        try {
+          const tb = (ev as unknown as { settings?: { tieBreakBlockId?: string | null } }).settings?.tieBreakBlockId ?? null;
+          setTieBreakBlockId(tb);
+        } catch {}
       })
       .catch(() => {
         // No-op; optional enrichment
@@ -98,6 +115,92 @@ export default function CreateEventPage() {
       .catch((e) => setBlocksError((e as Error).message || "Failed to load blocks"))
       .finally(() => setBlocksLoading(false));
   }, [eventId]);
+
+  // --- Blocks handlers ---
+  const onEditBlock = (id: string) => {
+    const b = blocks.find((x) => x.id === id);
+    if (!b) return;
+    setBlockEditingId(id);
+    setBlockName(b.name || "");
+    setBlockKey(b.key || "");
+    setBlockOrder(String(typeof b.order === "number" ? b.order : ""));
+    setBlockColor(b.color || "");
+  };
+
+  const onDeleteBlockHandler = async (id: string) => {
+    if (!eventId) return;
+    const ok = window.confirm("Delete block?");
+    if (!ok) return;
+    try {
+      await deleteBlock(eventId, id);
+      setBlocks((prev) => prev.filter((x) => x.id !== id));
+      if (blockEditingId === id) {
+        setBlockEditingId(null);
+        setBlockName("");
+        setBlockKey("");
+        setBlockOrder("");
+        setBlockColor("");
+      }
+      toast.success("Block deleted");
+    } catch (e) {
+      const msg = (e as Error).message || "Failed to delete block";
+      toast.error(msg);
+    }
+  };
+
+  const onSubmitBlock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!eventId) return;
+    const name = blockName.trim();
+    const key = blockKey.trim();
+    const ord = blockOrder.trim() === "" ? undefined : Number(blockOrder);
+    const color = blockColor.trim() || undefined;
+    if (!name) return toast.error("Enter block name");
+    if (!key) return toast.error("Enter block key");
+    if (typeof ord === "number" && (Number.isNaN(ord) || ord < 0)) return toast.error("Order must be a non-negative number");
+    try {
+      if (blockEditingId) {
+        const updated = await updateBlock(eventId, {
+          blockId: blockEditingId,
+          name,
+          key,
+          order: typeof ord === "number" ? ord : undefined,
+          color,
+        });
+        setBlocks((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+        toast.success("Block updated");
+      } else {
+        const created = await createBlock(eventId, {
+          name,
+          key,
+          order: typeof ord === "number" ? ord : undefined,
+          color,
+        });
+        setBlocks((prev) => [created, ...prev]);
+        toast.success("Block added");
+      }
+      // reset form
+      setBlockEditingId(null);
+      setBlockName("");
+      setBlockKey("");
+      setBlockOrder("");
+      setBlockColor("");
+    } catch (e) {
+      const msg = (e as Error).message || "Failed to save block";
+      toast.error(msg);
+    }
+  };
+
+  const onTieBreakChange = async (blockId: string | null) => {
+    setTieBreakBlockId(blockId);
+    if (!eventId) return;
+    try {
+      await updateEvent(eventId, { settings: { tieBreakBlockId: blockId } });
+      toast.success("Tie-break updated");
+    } catch (e) {
+      toast.error((e as Error).message || "Failed to update tie-break");
+    }
+  };
 
   // Performances state (Stage 3)
   const [performances, setPerformances] = useState<Performance[]>([]);
@@ -373,6 +476,20 @@ export default function CreateEventPage() {
       blocks={blocks}
       blocksLoading={blocksLoading}
       blocksError={blocksError}
+      blockEditingId={blockEditingId}
+      blockName={blockName}
+      blockKey={blockKey}
+      blockColor={blockColor}
+      blockOrder={blockOrder}
+      onBlockName={setBlockName}
+      onBlockKey={setBlockKey}
+      onBlockColor={setBlockColor}
+      onBlockOrder={setBlockOrder}
+      onEditBlock={onEditBlock}
+      onDeleteBlock={onDeleteBlockHandler}
+      onSubmitBlock={onSubmitBlock}
+      tieBreakBlockId={tieBreakBlockId}
+      onTieBreakChange={onTieBreakChange}
       catBlockId={catBlockId}
       onCatBlockId={setCatBlockId}
       catError={catError}

@@ -22,7 +22,7 @@ export default function LoginPage() {
       const auth = await signIn(email, password);
       console.log(auth.uid)
       const user = await getUserById(auth.uid);
-      router.replace(returnTo || (user ? "/" : "/select-role"));
+      router.replace(returnTo || (user ? "/events" : "/select-role"));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Login failed");
     } finally {

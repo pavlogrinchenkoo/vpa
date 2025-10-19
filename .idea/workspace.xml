@@ -4,31 +4,32 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="e8661e51-9ffd-4eea-a26c-d7edf300e46c" name="Changes" comment="[EVENTS] Added video field">
-      <change afterPath="$PROJECT_DIR$/functions/src/controllers/participant.controller.ts" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/functions/src/middleware/participantAccess.ts" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/functions/src/types/participant.ts" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/functions/src/utils/downsample.ts" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/app/event/[eventId]/results/[performanceId]/page.module.scss" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/app/event/[eventId]/results/[performanceId]/page.tsx" afterDir="false" />
+    <list default="true" id="e8661e51-9ffd-4eea-a26c-d7edf300e46c" name="Changes" comment="[EVENTS] Added free view">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/cors.json" beforeDir="false" afterPath="$PROJECT_DIR$/cors.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/docs/env.local.example" beforeDir="false" afterPath="$PROJECT_DIR$/functions/docs/env.local.example" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/firebase.json" beforeDir="false" afterPath="$PROJECT_DIR$/firebase.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/functions/firebase.json" beforeDir="false" afterPath="$PROJECT_DIR$/functions/firebase.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/functions/firestore.indexes.json" beforeDir="false" afterPath="$PROJECT_DIR$/functions/firestore.indexes.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/functions/firestore.rules" beforeDir="false" afterPath="$PROJECT_DIR$/functions/firestore.rules" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/functions/package-lock.json" beforeDir="false" afterPath="$PROJECT_DIR$/functions/package-lock.json" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/functions/package.json" beforeDir="false" afterPath="$PROJECT_DIR$/functions/package.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/functions/src/app.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/app.ts" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/functions/src/config/sse.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/config/sse.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/controllers/audio.controller.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/controllers/audio.controller.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/controllers/performance.controller.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/controllers/performance.controller.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/controllers/score.controller.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/controllers/score.controller.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/functions/src/controllers/event.controller.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/controllers/event.controller.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/functions/src/models/events.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/models/events.ts" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/functions/src/routes/event.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/routes/event.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/types/score.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/types/score.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/api/events.request.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/api/events.request.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/host/HostAdminView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/event/[eventId]/host/HostAdminView.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/judge/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/event/[eventId]/judge/page.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/participant/page.module.scss" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/event/[eventId]/participant/page.module.scss" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/participant/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/event/[eventId]/participant/page.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/components/views/EventSetupView/EventSetupView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/components/views/EventSetupView/EventSetupView.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/next.config.ts" beforeDir="false" afterPath="$PROJECT_DIR$/next.config.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/package.json" beforeDir="false" afterPath="$PROJECT_DIR$/package.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/api/request.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/api/request.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/events/EventsView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/events/EventsView.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/events/create/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/events/create/page.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/events/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/events/page.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/login/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/login/page.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/page.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/register/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/register/page.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/select-role/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/select-role/page.tsx" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/components/widgets/PerformancesList/PerformancesList.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/components/widgets/PerformancesList/PerformancesList.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/components/widgets/ScoreTimeline/ScoreTimeline.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/components/widgets/ScoreTimeline/ScoreTimeline.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/lib/config.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/lib/config.ts" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -177,7 +178,7 @@
       <workItem from="1758805780239" duration="20620000" />
       <workItem from="1758888574472" duration="58654000" />
       <workItem from="1759127343777" duration="19602000" />
-      <workItem from="1760468651153" duration="82514000" />
+      <workItem from="1760468651153" duration="99230000" />
     </task>
     <task id="LOCAL-00001" summary="[INIT] Init project">
       <option name="closed" value="true" />
@@ -251,7 +252,15 @@
       <option name="project" value="LOCAL" />
       <updated>1760692527241</updated>
     </task>
-    <option name="localTasksCounter" value="10" />
+    <task id="LOCAL-00010" summary="[EVENTS] Added free view">
+      <option name="closed" value="true" />
+      <created>1760732753235</created>
+      <option name="number" value="00010" />
+      <option name="presentableId" value="LOCAL-00010" />
+      <option name="project" value="LOCAL" />
+      <updated>1760732753235</updated>
+    </task>
+    <option name="localTasksCounter" value="11" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -278,7 +287,8 @@
     <MESSAGE value="[EVENTS] Added edit event" />
     <MESSAGE value="[EVENTS] Added screen#2 and screen#3" />
     <MESSAGE value="[EVENTS] Added video field" />
-    <option name="LAST_COMMIT_MESSAGE" value="[EVENTS] Added video field" />
+    <MESSAGE value="[EVENTS] Added free view" />
+    <option name="LAST_COMMIT_MESSAGE" value="[EVENTS] Added free view" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>
@@ -291,23 +301,8 @@
         </line-breakpoint>
         <line-breakpoint enabled="true" type="javascript">
           <url>file://$PROJECT_DIR$/src/app/events/create/page.tsx</url>
-          <line>122</line>
+          <line>225</line>
           <option name="timeStamp" value="5" />
-        </line-breakpoint>
-        <line-breakpoint enabled="true" type="javascript">
-          <url>file://$PROJECT_DIR$/src/api/request.ts</url>
-          <line>131</line>
-          <option name="timeStamp" value="8" />
-        </line-breakpoint>
-        <line-breakpoint enabled="true" type="javascript">
-          <url>file://$PROJECT_DIR$/src/api/request.ts</url>
-          <line>130</line>
-          <option name="timeStamp" value="9" />
-        </line-breakpoint>
-        <line-breakpoint enabled="true" type="javascript">
-          <url>file://$PROJECT_DIR$/src/api/request.ts</url>
-          <line>129</line>
-          <option name="timeStamp" value="10" />
         </line-breakpoint>
       </breakpoints>
     </breakpoint-manager>

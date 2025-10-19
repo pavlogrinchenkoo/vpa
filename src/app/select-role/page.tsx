@@ -30,7 +30,7 @@ export default function SelectRolePage() {
         try {
           const user = await getMe();
           if (user?.role) {
-            router.replace("/");
+            router.replace("/events");
             return;
           }
           setUser(user);
@@ -66,7 +66,7 @@ export default function SelectRolePage() {
         role,
       });
 
-      router.replace("/");
+      router.replace("/events");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to save role");
     } finally {

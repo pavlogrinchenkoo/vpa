@@ -37,13 +37,6 @@
       "collectionGroup": "leaderboard",
       "queryScope": "COLLECTION",
       "fields": [
-        {"fieldPath": "total", "order": "DESCENDING"}
-      ]
-    },
-    {
-      "collectionGroup": "leaderboard",
-      "queryScope": "COLLECTION",
-      "fields": [
         {"fieldPath": "classification", "order": "ASCENDING"},
         {"fieldPath": "total", "order": "DESCENDING"}
       ]

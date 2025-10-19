@@ -49,7 +49,7 @@ export default function PerformancesList({ items, currentId, onSelect, onOpenRes
                     <>
                       <Button variant="ghost" onClick={() => onOpenResults?.(p.id)}>Results</Button>
                       {/* Open participant access page to enter group code */}
-                      <Button variant="ghost" onClick={() => onOpenParticipant?.()}>Ввести код</Button>
+                      <Button variant="ghost" onClick={() => onOpenParticipant?.()}>Show</Button>
                       {p.released ? (
                         <Button variant="ghost" onClick={() => setConfirm({ open: true, id: p.id, next: false, loading: false })}>Hide results</Button>
                       ) : (

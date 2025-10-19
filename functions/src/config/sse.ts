@@ -25,7 +25,11 @@ export const getAllowedOrigins = (): string[] => {
   if (raw) return raw.split(",").map((s) => s.trim()).filter(Boolean);
 
   if (process.env.NODE_ENV === "production") {
-    return ["https://yourdomain.com"]; // conservative default
+    // Allow Firebase Hosting domains for this project
+    return [
+      "https://visual-performance-assessment.web.app",
+      "https://visual-performance-assessment.firebaseapp.com",
+    ];
   }
   return [
     "http://localhost:3000",

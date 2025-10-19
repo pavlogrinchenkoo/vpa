@@ -58,6 +58,10 @@ export default function EventsLandingPage() {
     router.push(`/events/${encodeURIComponent(id)}/admin/results`);
   };
 
+  const onCreateEvent = () => {
+    router.push("/events/create");
+  };
+
   return (
     <EventsView
       eventId={eventId}
@@ -70,6 +74,7 @@ export default function EventsLandingPage() {
       onOpenItem={(id) => router.push(`/event/${encodeURIComponent(id)}`)}
       onOpenAdminById={openAdminById}
       onOpenAdminResults={openAdminForItem}
+      onCreateEvent={isHost ? onCreateEvent : undefined}
     />
   );
 }

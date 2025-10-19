@@ -68,11 +68,16 @@ const corsOptions = {
   origin: getAllowedOrigins(),
   credentials: false, // No cookies used with bearer tokens
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
+  // Let cors package reflect Access-Control-Request-Headers automatically
+  // (prevents missing headers like accept-language, sec-ch-ua, etc.)
+  // allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
   maxAge: 86400, // 24 hours
+  optionsSuccessStatus: 204,
 };
 
 app.use(cors(corsOptions));
+// Ensure preflight requests (OPTIONS) get proper CORS headers
+app.options(/.*/, cors(corsOptions));
 
 // General rate limiting
 app.use(generalRateLimit);
