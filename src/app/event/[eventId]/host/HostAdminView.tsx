@@ -12,6 +12,7 @@ import Badge from "@/components/ui/Badge";
 import ScoreTimeline from "@/components/widgets/ScoreTimeline/ScoreTimeline";
 import { requestSseToken } from "@/api/events.request";
 import { API_BASE } from "@/lib/config";
+import { comparePerformancesByScheduledAt } from "@/lib/scheduledAt";
 
 export type HostAdminViewProps = {
   eventId: string;
@@ -76,10 +77,14 @@ export default function HostAdminView(props: HostAdminViewProps) {
   }, []);
 
   // Determine which performance to show on the chart: selected or current In Progress
+  const sortedPerformances = React.useMemo(() => {
+    return [...performances].sort(comparePerformancesByScheduledAt);
+  }, [performances]);
+
   const activePerfForChart = React.useMemo(() => {
-    if (selectedPerfId) return performances.find((p) => p.id === selectedPerfId) || null;
-    return performances.find((p) => p.status === "In Progress") || null;
-  }, [performances, selectedPerfId]);
+    if (selectedPerfId) return sortedPerformances.find((p) => p.id === selectedPerfId) || null;
+    return sortedPerformances.find((p) => p.status === "In Progress") || null;
+  }, [sortedPerformances, selectedPerfId]);
 
   // SSE samples + judge status state
   type SeriesItem = { categoryId: string; label: string; color: string; points: { t: number; v: number }[] };
@@ -287,7 +292,7 @@ export default function HostAdminView(props: HostAdminViewProps) {
               )}
               <ControlPanel
                 eventDateIso={event.dateIso || ""}
-                performances={performances}
+                performances={sortedPerformances}
                 selectedId={selectedPerfId}
                 onStart={onStartPerformance}
                 onEnd={onEndPerformance}
@@ -303,7 +308,7 @@ export default function HostAdminView(props: HostAdminViewProps) {
             </div>
             <div className={styles.sectionBody}>
               <PerformancesList
-                items={performances}
+                items={sortedPerformances}
                 currentId={selectedPerfId}
                 onSelect={onSelectPerformance}
                 onOpenResults={onOpenResults}

@@ -48,6 +48,8 @@ export interface Performance {
   groupPasswordHash: string;
   videoUrl?: string | null;
   videoStartTs?: number | null;
+  // Scheduled start time of the performance (used for ordering in Host/Judge views)
+  scheduledAt?: admin.firestore.Timestamp | null;
   startedAt?: admin.firestore.Timestamp | null;
   evaluatedAt?: admin.firestore.Timestamp | null;
   released?: boolean;

@@ -24,6 +24,7 @@ import {
 } from "@/api/events.request";
 import { useToast } from "@/components/toast/ToastProvider";
 import EventSetupView from "@/components/views/EventSetupView/EventSetupView";
+import { comparePerformancesByScheduledAt, formatScheduledHHMM } from "@/lib/scheduledAt";
 
 // Stage 0: Skeleton page for creating an event
 // - No Chakra UI, SCSS modules only
@@ -111,7 +112,10 @@ export default function CreateEventPage() {
     setBlocksLoading(true);
     setBlocksError(null);
     listBlocks(eventId)
-      .then((list) => setBlocks(list || []))
+      .then((list) => {
+        const arr = (list || []).slice().sort((a, b) => (a.order - b.order));
+        setBlocks(arr);
+      })
       .catch((e) => setBlocksError((e as Error).message || "Failed to load blocks"))
       .finally(() => setBlocksLoading(false));
   }, [eventId]);
@@ -152,11 +156,16 @@ export default function CreateEventPage() {
     e.preventDefault();
     if (!eventId) return;
     const name = blockName.trim();
-    const key = blockKey.trim();
+    const key = (() => {
+      const s = name.toLowerCase().trim()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .replace(/-{2,}/g, "-");
+      return s || "block";
+    })();
     const ord = blockOrder.trim() === "" ? undefined : Number(blockOrder);
     const color = blockColor.trim() || undefined;
     if (!name) return toast.error("Enter block name");
-    if (!key) return toast.error("Enter block key");
     if (typeof ord === "number" && (Number.isNaN(ord) || ord < 0)) return toast.error("Order must be a non-negative number");
     try {
       if (blockEditingId) {
@@ -167,7 +176,10 @@ export default function CreateEventPage() {
           order: typeof ord === "number" ? ord : undefined,
           color,
         });
-        setBlocks((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+        setBlocks((prev) => {
+          const next = prev.map((x) => (x.id === updated.id ? updated : x));
+          return next.slice().sort((a, b) => (a.order - b.order));
+        });
         toast.success("Block updated");
       } else {
         const created = await createBlock(eventId, {
@@ -176,7 +188,10 @@ export default function CreateEventPage() {
           order: typeof ord === "number" ? ord : undefined,
           color,
         });
-        setBlocks((prev) => [created, ...prev]);
+        setBlocks((prev) => {
+          const next = [created, ...prev];
+          return next.slice().sort((a, b) => (a.order - b.order));
+        });
         toast.success("Block added");
       }
       // reset form
@@ -212,12 +227,16 @@ export default function CreateEventPage() {
   const [perfPassword, setPerfPassword] = useState("");
   const [perfVideoUrl, setPerfVideoUrl] = useState("");
   const [perfVideoStart, setPerfVideoStart] = useState<string>("");
+  const [perfScheduledAt, setPerfScheduledAt] = useState<string>("");
 
   useEffect(() => {
     if (!eventId) return;
     setPerfsLoading(true);
     listPerformances(eventId)
-      .then((list) => setPerformances(list))
+      .then((list) => {
+        const sorted = (list || []).slice().sort(comparePerformancesByScheduledAt);
+        setPerformances(sorted);
+      })
       .catch((e) => setPerfError((e as Error).message || "Failed to load performances"))
       .finally(() => setPerfsLoading(false));
   }, [eventId]);
@@ -347,6 +366,8 @@ export default function CreateEventPage() {
     setPerfVideoUrl(p.videoUrl || "");
     setPerfVideoStart(typeof p.videoStartTs === "number" && !Number.isNaN(p.videoStartTs) ? String(p.videoStartTs) : "");
     setPerfPassword("");
+    // Map existing scheduledAt to HH:MM for <input type="time">
+    setPerfScheduledAt(formatScheduledHHMM((p as any).scheduledAt) || "");
   };
 
   const onDeletePerformance = async (id: string, name: string) => {
@@ -374,13 +395,21 @@ export default function CreateEventPage() {
       const start = perfVideoStart.trim() === "" ? null : Number(perfVideoStart);
       if (start !== null && (Number.isNaN(start) || start < 0)) throw new Error("Start must be a non-negative number");
 
+      // Validate required scheduled time HH:MM
+      const sched = perfScheduledAt.trim();
+      if (!/^\d{1,2}:\d{2}$/.test(sched)) throw new Error("Вкажіть час у форматі ГГ:ХХ");
+
       if (perfEditingId) {
         const updated = await updatePerformance(eventId, perfEditingId, {
           name,
           videoUrl: perfVideoUrl ? perfVideoUrl.trim() : null,
           videoStartTs: start,
+          // Send HH:MM only
+          scheduledAt: sched,
         });
-        setPerformances((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+        // Refetch to normalize shapes and resort
+        const list = await listPerformances(eventId);
+        setPerformances((list || []).slice().sort(comparePerformancesByScheduledAt));
       } else {
         if (!perfPassword.trim()) throw new Error("Enter group password to create");
         const created = await addPerformance(eventId, {
@@ -388,8 +417,12 @@ export default function CreateEventPage() {
           groupPasswordPlain: perfPassword.trim(),
           videoUrl: perfVideoUrl ? perfVideoUrl.trim() : null,
           videoStartTs: start,
+          // Send HH:MM only
+          scheduledAt: sched,
         });
-        setPerformances((prev) => [created, ...prev]);
+        // Refetch to normalize
+        const list = await listPerformances(eventId);
+        setPerformances((list || []).slice().sort(comparePerformancesByScheduledAt));
       }
 
       setPerfEditingId(null);
@@ -397,6 +430,7 @@ export default function CreateEventPage() {
       setPerfPassword("");
       setPerfVideoUrl("");
       setPerfVideoStart("");
+      setPerfScheduledAt("");
     } catch (e) {
       const msg = (e as Error).message || "Failed to save performance";
       setPerfError(msg);
@@ -412,6 +446,7 @@ export default function CreateEventPage() {
     setPerfPassword("");
     setPerfVideoUrl("");
     setPerfVideoStart("");
+    setPerfScheduledAt("");
   };
 
   // Finish button validation
@@ -516,6 +551,7 @@ export default function CreateEventPage() {
       perfPassword={perfPassword}
       perfVideoUrl={perfVideoUrl}
       perfVideoStart={perfVideoStart}
+      perfScheduledAt={perfScheduledAt}
       onEditPerformance={onEditPerformance}
       onDeletePerformance={onDeletePerformance}
       onPerformanceSubmit={onPerformanceSubmit}
@@ -523,6 +559,7 @@ export default function CreateEventPage() {
       onPerfPassword={setPerfPassword}
       onPerfVideoUrl={setPerfVideoUrl}
       onPerfVideoStart={setPerfVideoStart}
+      onPerfScheduledAt={setPerfScheduledAt}
       onCancelPerformanceEdit={onCancelPerformanceEdit}
     />
   );

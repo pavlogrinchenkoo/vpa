@@ -26,6 +26,7 @@ import {
 import {getMe, type UserProfile} from "@/api/users.request";
 import Badge from "@/components/ui/Badge";
 import ScoreTimeline, {type ScorePoint} from "@/components/widgets/ScoreTimeline/ScoreTimeline";
+import { comparePerformancesByScheduledAt, formatScheduledHHMM } from "@/lib/scheduledAt";
 
 // Dedup cache for judge status posts to avoid duplicates in React StrictMode and rapid toggles
 const judgeStatusCache = new Map<string, { evaluating: boolean; micEnabled: boolean; ts: number }>();
@@ -56,12 +57,17 @@ function WaitingView({ performances }: WaitingViewProps) {
       </div>
       <div className={styles.sectionBody}>
         <ul className={styles.list}>
-          {performances.map((p) => (
-            <li key={p.id} className={styles.item}>
-              <span className={styles.perfName}>{p.name}</span>
-              <Badge label={p.status}/>
-            </li>
-          ))}
+          {performances.map((p) => {
+            const t = formatScheduledHHMM((p as any).scheduledAt);
+            return (
+              <li key={p.id} className={styles.item}>
+                <div>
+                  {t && <span className={styles.perfTime}>{t}</span>} <span className={styles.perfName}>{p.name}</span>
+                </div>
+                <Badge label={p.status}/>
+              </li>
+            );
+          })}
         </ul>
         {performances.length === 0 && <div className={styles.placeholder}>No performances</div>}
       </div>
@@ -635,6 +641,11 @@ export default function JudgePage() {
     return () => window.clearTimeout(t);
   }, [mode]);
 
+  // Sort performances by scheduled time (HH:MM, ISO, or Firestore Timestamp)
+  const sortedPerformances = useMemo(() => {
+    return [...vm.performances].sort(comparePerformancesByScheduledAt);
+  }, [vm.performances]);
+
   return (
     <Protected requiredRole="judge" eventId={eventId}>
       <div className={styles.page}>
@@ -660,7 +671,7 @@ export default function JudgePage() {
         )}
 
         {mode === "waiting" && (
-          <WaitingView key={`${mode}:${activePerfId || '-'}`} performances={vm.performances} />
+          <WaitingView key={`${mode}:${activePerfId || '-'}`} performances={sortedPerformances} />
         )}
 
         {mode === "countdown" && (

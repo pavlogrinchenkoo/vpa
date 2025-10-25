@@ -22,6 +22,7 @@ const addPerformanceSchema = z.object({
   videoStartTs: z.number().int().nonnegative().optional().nullable(),
   classification: z.string().max(32).optional().nullable(),
   location: z.string().max(200).optional().nullable(),
+  scheduledAt: z.union([z.string(), z.number(), z.date()]).optional().nullable(),
 });
 
 const updatePerformanceSchema = z.object({
@@ -30,6 +31,7 @@ const updatePerformanceSchema = z.object({
   videoStartTs: z.number().int().nonnegative().optional().nullable(),
   classification: z.string().max(32).optional().nullable(),
   location: z.string().max(200).optional().nullable(),
+  scheduledAt: z.union([z.string(), z.number(), z.date()]).optional().nullable(),
 });
 
 export class PerformanceController {
@@ -61,7 +63,7 @@ export class PerformanceController {
       if (!req.user?.uid) throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
       await assertHost(eventId, req.user.uid);
 
-      const {name, groupPasswordPlain, videoUrl, videoStartTs, classification, location} = req.body as z.infer<typeof addPerformanceSchema>;
+      const {name, groupPasswordPlain, videoUrl, videoStartTs, classification, location, scheduledAt} = req.body as z.infer<typeof addPerformanceSchema>;
       const groupPasswordHash = await hashPassword(groupPasswordPlain);
 
       // Decide videoStartTs default:
@@ -72,12 +74,33 @@ export class PerformanceController {
         ? (typeof videoStartTs === "number" ? videoStartTs : 0)
         : (typeof videoStartTs === "number" ? videoStartTs : null);
 
+      // Normalize scheduledAt to Firestore Timestamp or null
+      let scheduledAtTs: admin.firestore.Timestamp | null | undefined = undefined;
+      if (typeof scheduledAt !== "undefined") {
+        if (scheduledAt === null) scheduledAtTs = null;
+        else {
+          // Support HH:MM string (no date). Anchor to 1970-01-01 UTC
+          if (typeof scheduledAt === "string" && /^(\d{1,2}):(\d{2})$/.test(scheduledAt)) {
+            const [, hh, mm] = scheduledAt.match(/^(\d{1,2}):(\d{2})$/)!;
+            const H = Number(hh), M = Number(mm);
+            if (!(H >= 0 && H <= 23 && M >= 0 && M <= 59)) throw new AppError("Invalid scheduledAt time", 400, "VALIDATION_ERROR");
+            const d = new Date(Date.UTC(1970, 0, 1, H, M, 0, 0));
+            scheduledAtTs = admin.firestore.Timestamp.fromDate(d);
+          } else {
+            const d = scheduledAt instanceof Date ? scheduledAt : new Date(scheduledAt as any);
+            if (!Number.isFinite(d.getTime())) throw new AppError("Invalid scheduledAt", 400, "VALIDATION_ERROR");
+            scheduledAtTs = admin.firestore.Timestamp.fromDate(d);
+          }
+        }
+      }
+
       const payload: Omit<Performance, "id" | "createdAt" | "updatedAt"> = {
         name,
         status: "Pending",
         groupPasswordHash,
         videoUrl: videoUrl ?? null,
         videoStartTs: finalVideoStartTs,
+        scheduledAt: typeof scheduledAtTs === "undefined" ? null : scheduledAtTs,
         startedAt: null,
         evaluatedAt: null,
         released: false,
@@ -102,7 +125,7 @@ export class PerformanceController {
       if (!req.user?.uid) throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
       await assertHost(eventId, req.user.uid);
 
-      const {name, videoUrl, videoStartTs, classification, location} = req.body as z.infer<typeof updatePerformanceSchema>;
+      const {name, videoUrl, videoStartTs, classification, location, scheduledAt} = req.body as z.infer<typeof updatePerformanceSchema>;
       // Build payload without any undefined fields (Firestore Update() does not accept undefined)
       const payload: Partial<Performance> = {};
       if (typeof name !== "undefined") payload.name = name;
@@ -120,6 +143,20 @@ export class PerformanceController {
       }
       if (typeof classification !== "undefined") payload.classification = classification ?? null;
       if (typeof location !== "undefined") payload.location = location ?? null;
+      if (typeof scheduledAt !== "undefined") {
+        if (scheduledAt === null) payload.scheduledAt = null as any;
+        else if (typeof scheduledAt === "string" && /^(\d{1,2}):(\d{2})$/.test(scheduledAt)) {
+          const [, hh, mm] = scheduledAt.match(/^(\d{1,2}):(\d{2})$/)!;
+          const H = Number(hh), M = Number(mm);
+          if (!(H >= 0 && H <= 23 && M >= 0 && M <= 59)) throw new AppError("Invalid scheduledAt time", 400, "VALIDATION_ERROR");
+          const d = new Date(Date.UTC(1970, 0, 1, H, M, 0, 0));
+          payload.scheduledAt = admin.firestore.Timestamp.fromDate(d) as any;
+        } else {
+          const d = scheduledAt instanceof Date ? scheduledAt : new Date(scheduledAt as any);
+          if (!Number.isFinite(d.getTime())) throw new AppError("Invalid scheduledAt", 400, "VALIDATION_ERROR");
+          payload.scheduledAt = admin.firestore.Timestamp.fromDate(d) as any;
+        }
+      }
 
       const updated = await this.model.update(eventId, performanceId, payload);
       if (!updated) throw new AppError("Performance not found", 404, "PERFORMANCE_NOT_FOUND");

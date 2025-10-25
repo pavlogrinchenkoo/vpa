@@ -10,7 +10,7 @@ const toInt = (v: string | undefined, d: number): number => {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : d;
 };
 
-export const SSE_MAX_CONNECTIONS_PER_USER: number = toInt(process.env.SSE_MAX_CONNECTIONS_PER_USER, 2);
+export const SSE_MAX_CONNECTIONS_PER_USER: number = toInt(process.env.SSE_MAX_CONNECTIONS_PER_USER, 10);
 export const SSE_HEARTBEAT_MS: number = toInt(process.env.SSE_HEARTBEAT_MS, 25000);
 // Presence document TTL in seconds; should be slightly above heartbeat to avoid false expirations
 export const SSE_PRESENCE_TTL_SEC: number = toInt(process.env.SSE_PRESENCE_TTL_SEC, 45);
@@ -28,7 +28,7 @@ export const getAllowedOrigins = (): string[] => {
     // Allow Firebase Hosting domains for this project
     return [
       "https://visual-performance-assessment.web.app",
-      "https://visual-performance-assessment.firebaseapp.com",
+      "https://visual-performance-assessment.appspot.com",
     ];
   }
   return [

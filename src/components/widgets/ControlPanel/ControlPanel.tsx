@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import styles from "./ControlPanel.module.scss";
 import type { Performance } from "@/api/events.request";
 import Badge from "@/components/ui/Badge";
+import { formatScheduledHHMM } from "@/lib/scheduledAt";
 import ConfirmDialog from "@/components/widgets/ConfirmDialog/ConfirmDialog";
 import Button from "@/components/ui/Button";
 
@@ -102,6 +103,8 @@ export default function ControlPanel({ eventDateIso, performances, selectedId, o
     return formatHMS(Math.floor((e - s) / 1000));
   }, [current, currentStatus, optimistic]);
 
+  const scheduledDisplay = useMemo(() => formatScheduledHHMM(current?.scheduledAt) || null, [current?.scheduledAt]);
+
   function prev() {
     if (ordered.length === 0) return;
     setIndex((i) => {
@@ -158,6 +161,9 @@ export default function ControlPanel({ eventDateIso, performances, selectedId, o
                 <Badge label={currentStatus || current?.status || "Pending"} />
               </div>
               <div className={styles.infoRow}>
+                {scheduledDisplay && (
+                  <span className={styles.info}>Scheduled: {scheduledDisplay}</span>
+                )}
                 {currentStatus === "Pending" && countdown && (
                   <span className={styles.info}>Time until start: {countdown}</span>
                 )}

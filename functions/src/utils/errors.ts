@@ -41,7 +41,7 @@ export class NotFoundError extends AppError {
 
 export class RateLimitError extends AppError {
   constructor(message: string) {
-    super(message, 429, "RATE_LIMIT_ERROR");
+    super(message, 400, "RATE_LIMIT_ERROR");
   }
 }
 

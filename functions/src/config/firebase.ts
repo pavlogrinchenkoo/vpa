@@ -23,7 +23,7 @@ export interface FirebaseClientConfig {
 export const getFirebaseClientConfig = (): FirebaseClientConfig => {
   return {
     apiKey: "AIzaSyCu7iTABvvDoEzoTTCeVesj_EfpkJxW-Eg",
-    authDomain: "visual-performance-assessment.firebaseapp.com",
+    authDomain: "visual-performance-assessment.appspot.com",
     projectId: "visual-performance-assessment",
     storageBucket: "visual-performance-assessment.firebasestorage.app",
     messagingSenderId: "183537729862",

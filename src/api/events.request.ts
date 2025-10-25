@@ -101,6 +101,7 @@ export type Performance = {
   status: "Pending" | "In Progress" | "Evaluated";
   videoUrl?: string | null;
   videoStartTs?: number | null;
+  scheduledAt?: string | null;
   startedAt?: string | null;
   evaluatedAt?: string | null;
   released?: boolean;
@@ -115,6 +116,7 @@ export type AddPerformanceRequest = {
   videoStartTs?: number | null;
   classification?: string | null;
   location?: string | null;
+  scheduledAt?: string | number | null;
 };
 
 export type UpdatePerformanceRequest = {
@@ -123,6 +125,7 @@ export type UpdatePerformanceRequest = {
   videoStartTs?: number | null;
   classification?: string | null;
   location?: string | null;
+  scheduledAt?: string | number | null;
 };
 
 export type SamplePoint = { t: number; v: number };
@@ -190,12 +193,21 @@ export async function getEvent(eventId: string): Promise<EventDetails> {
     const status: Performance["status"] = rawStatus === "In Progress"
       ? "In Progress"
       : (rawStatus === "Evaluated" ? "Evaluated" : "Pending");
+    const toIso = (v: unknown): string | null => {
+      if (typeof v === "string") return v;
+      if (v && typeof v === "object" && ("_seconds" in (v as any) || "seconds" in (v as any))) {
+        const sec = (v as any)._seconds ?? (v as any).seconds;
+        if (typeof sec === "number" && isFinite(sec)) return new Date(sec * 1000).toISOString();
+      }
+      return null;
+    };
     return {
       id: String(rp.id),
       name: String(rp.name ?? ""),
       status,
       videoUrl: (typeof rp.videoUrl === "string" || rp.videoUrl === null) ? (rp.videoUrl as string | null) : null,
       videoStartTs: typeof rp.videoStartTs === "number" ? rp.videoStartTs : (rp.videoStartTs === null ? null : undefined),
+      scheduledAt: toIso(rp.scheduledAt),
       startedAt: (typeof rp.startedAt === "string" || rp.startedAt === null) ? (rp.startedAt as string | null) : null,
       evaluatedAt: (typeof rp.evaluatedAt === "string" || rp.evaluatedAt === null) ? (rp.evaluatedAt as string | null) : null,
       released: typeof rp.released === "boolean" ? rp.released : undefined,

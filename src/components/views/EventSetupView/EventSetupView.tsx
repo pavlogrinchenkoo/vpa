@@ -87,6 +87,8 @@ export type EventSetupViewProps = {
   perfPassword: string;
   perfVideoUrl: string;
   perfVideoStart: string;
+  // ISO string for datetime-local input
+  perfScheduledAt?: string;
   perfClassification?: string;
   perfLocation?: string;
   onEditPerformance: (p: Performance) => void;
@@ -96,6 +98,7 @@ export type EventSetupViewProps = {
   onPerfPassword: (v: string) => void;
   onPerfVideoUrl: (v: string) => void;
   onPerfVideoStart: (v: string) => void;
+  onPerfScheduledAt?: (v: string) => void;
   onPerfClassification?: (v: string) => void;
   onPerfLocation?: (v: string) => void;
   onCancelPerformanceEdit: () => void;
@@ -190,114 +193,7 @@ export default function EventSetupView(props: EventSetupViewProps) {
         </div>
       </section>
 
-      {/* Categories */}
-      <section className={`${styles.section} ${!props.eventId ? styles.sectionDisabled : ""}`}>
-        <div className={styles.sectionHeader}>
-          <h2 className={styles.sectionTitle}>Categories</h2>
-          <p className={styles.sectionNote}>Add or edit evaluation categories</p>
-        </div>
-        <div className={styles.sectionBody}>
-          {!props.eventId && (
-            <div className={styles.disabledOverlay}>
-              <p>Create the event first to manage categories</p>
-            </div>
-          )}
-          {props.eventId && (
-            <>
-              <div className={classNames(styles.listHeaderRow)}>
-                <div className={styles.listColName}>Name</div>
-                <div className={styles.listColSmall}>Color</div>
-                <div className={styles.listColSmall}>Weight %</div>
-                <div className={styles.listColSmall}>Block</div>
-                <div className={styles.listColJudge}>Judge email</div>
-                <div className={styles.listColActions}>Actions</div>
-              </div>
-              <div className={styles.listBody}>
-                {props.catsLoading ? (
-                  <>
-                    <Skeleton.Row height={56}/>
-                    <Skeleton.Row height={56}/>
-                    <Skeleton.Row height={56}/>
-                  </>
-                ) : props.categories.length === 0 ? (
-                  <div className={styles.placeholderText}>No categories yet</div>
-                ) : (
-                  props.categories.map((c) => (
-                    <div className={classNames(styles.listRow)} key={c.id}>
-                      <div className={styles.listColName}>{c.name}</div>
-                      <div className={styles.listColSmall}>
-                        <span className={styles.colorDot} style={{background: c.color}}/> {c.color}
-                      </div>
-                      <div className={styles.listColSmall}>{Math.round((c.weight || 0) * 100)}</div>
-                      <div className={styles.listColSmall}>{(() => {
-                        const id = c.blockId as string | undefined | null;
-                        if (!id) return "—";
-                        const b = props.blocks.find(x => x.id === id);
-                        return b?.name || id;
-                      })()}</div>
-                      <div className={styles.listColJudge}>{
-                        props.judgeEmailByCategory[c.id] || c.judgeEmail || c.judge?.email || "—"
-                      }</div>
-                      <div className={styles.listColActions}>
-                        <Button variant="ghost" onClick={() => props.onEditCategory(c)}>Edit</Button>
-                        <Button variant="danger"
-                                onClick={() => props.onDeleteCategory(c.id, c.name || "category")}>Delete</Button>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-
-              <form className={`${styles.form} ${styles.formInline}`} onSubmit={props.onCategorySubmit}>
-                <div className={styles.grid}>
-                  <div className={styles.field}>
-                    <label className={styles.label} htmlFor="catName">Name</label>
-                    <input id="catName" className={styles.input} value={props.catName}
-                           onChange={(e) => props.onCatName(e.target.value)}/>
-                  </div>
-                  <div className={styles.field}>
-                    <label className={styles.label} htmlFor="catColor">Color</label>
-                    <input id="catColor" type="text" className={styles.input} value={props.catColor}
-                           onChange={(e) => props.onCatColor(e.target.value)}/>
-                  </div>
-                  <div className={styles.field}>
-                    <label className={styles.label} htmlFor="catWeight">Weight (%)</label>
-                    <input id="catWeight" type="number" className={styles.input} min={0} max={100}
-                           value={props.catWeightPct} onChange={(e) => props.onCatWeight(e.target.value)}/>
-                  </div>
-                  <Select
-                    id="catBlock"
-                    label="Block (required)"
-                    value={props.catBlockId ?? ""}
-                    onChange={(v) => props.onCatBlockId && props.onCatBlockId(v)}
-                    required
-                    options={props.blocks.map(b => ({value: b.id, label: b.name}))}
-                    placeholder="Select block…"
-                  />
-                  <div className={styles.field}>
-                    <label className={styles.label} htmlFor="catJudge">Judge email</label>
-                    <input id="catJudge" type="email" className={styles.input} value={props.catJudgeEmail}
-                           onChange={(e) => props.onCatJudgeEmail(e.target.value)}/>
-                  </div>
-                </div>
-                {props.catError && <div className={styles.error}>{props.catError}</div>}
-                <div className={styles.actions}>
-                  <Button type="submit"
-                          disabled={props.catSubmitting || !(props.catBlockId && props.catBlockId.length > 0)}
-                          variant="primary">
-                    {props.editingId ? (props.catSubmitting ? "Saving…" : "Save") : (props.catSubmitting ? "Adding…" : "Add category")}
-                  </Button>
-                  {props.editingId && (
-                    <Button type="button" variant="ghost" onClick={props.onCancelCategoryEdit}>
-                      Cancel
-                    </Button>
-                  )}
-                </div>
-              </form>
-            </>
-          )}
-        </div>
-      </section>
+      {/* Categories section moved below Blocks */}
 
       {/* Blocks manager (Event Settings) */}
       <section className={`${styles.section} ${!props.eventId ? styles.sectionDisabled : ""}`}>
@@ -360,12 +256,6 @@ export default function EventSetupView(props: EventSetupViewProps) {
                            onChange={(e) => props.onBlockName && props.onBlockName(e.target.value)}/>
                   </div>
                   <div className={styles.field}>
-                    <label className={styles.label} htmlFor="blockKey">Key</label>
-                    <input id="blockKey" className={styles.input} value={props.blockKey || ''}
-                           onChange={(e) => props.onBlockKey && props.onBlockKey(e.target.value)}
-                           placeholder="e.g., music, visual"/>
-                  </div>
-                  <div className={styles.field}>
                     <label className={styles.label} htmlFor="blockOrder">Order</label>
                     <input id="blockOrder" type="number" className={styles.input} value={props.blockOrder || ''}
                            onChange={(e) => props.onBlockOrder && props.onBlockOrder(e.target.value)}/>
@@ -381,6 +271,106 @@ export default function EventSetupView(props: EventSetupViewProps) {
                   <Button type="submit">
                     {props.blockEditingId ? 'Save block' : 'Add block'}
                   </Button>
+                </div>
+              </form>
+            </>
+          )}
+        </div>
+      </section>
+
+      {/* Categories */}
+      <section className={`${styles.section} ${!props.eventId ? styles.sectionDisabled : ""}`}>
+        <div className={styles.sectionHeader}>
+          <h2 className={styles.sectionTitle}>Categories</h2>
+          <p className={styles.sectionNote}>Manage categories and assign judges</p>
+        </div>
+        <div className={styles.sectionBody}>
+          {!props.eventId && (
+            <div className={styles.disabledOverlay}>
+              <p>Create the event first to manage categories</p>
+            </div>
+          )}
+          {props.eventId && (
+            <>
+              <div className={classNames(styles.listHeaderRow, styles.cats)}>
+                <div className={styles.listColName}>Name</div>
+                <div className={styles.listColSmall}>Color</div>
+                <div className={styles.listColSmall}>Weight</div>
+                <div className={styles.listColJudge}>Judge email</div>
+                <div className={styles.listColSmall}>Block</div>
+                <div className={styles.listColActions}>Actions</div>
+              </div>
+              <div className={styles.listBody}>
+                {props.catsLoading ? (
+                  <>
+                    <Skeleton.Row height={56}/>
+                    <Skeleton.Row height={56}/>
+                  </>
+                ) : props.categories.length === 0 ? (
+                  <div className={styles.placeholderText}>No categories yet</div>
+                ) : (
+                  props.categories.map((c) => (
+                    <div className={classNames(styles.listRow, styles.cats)} key={c.id}>
+                      <div className={styles.listColName}>{c.name}</div>
+                      <div className={styles.listColSmall}>
+                        <span className={styles.colorDot} style={{background: c.color || '#94a3b8'}}/> {c.color || '—'}
+                      </div>
+                      <div className={styles.listColSmall}>{typeof c.weight === 'number' ? Math.round(c.weight * 100) + '%' : '—'}</div>
+                      <div className={styles.listColJudge}>{(c as any).judgeEmail || '—'}</div>
+                      <div className={styles.listColSmall}>{(c as any).blockId || '—'}</div>
+                      <div className={styles.listColActions}>
+                        <Button variant="ghost" onClick={() => props.onEditCategory(c)}>Edit</Button>
+                        <Button variant="danger" onClick={() => props.onDeleteCategory(c.id, c.name || 'category')}>Delete</Button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <form className={`${styles.form} ${styles.formInline}`} onSubmit={props.onCategorySubmit}>
+                <div className={styles.grid}>
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="catName">Name</label>
+                    <input id="catName" className={styles.input} value={props.catName}
+                           onChange={(e) => props.onCatName(e.target.value)} />
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="catColor">Color</label>
+                    <input id="catColor" className={styles.input} value={props.catColor}
+                           onChange={(e) => props.onCatColor(e.target.value)} placeholder="#2563eb" />
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="catWeight">Weight (%)</label>
+                    <input id="catWeight" type="number" min={0} max={100} className={styles.input} value={props.catWeightPct}
+                           onChange={(e) => props.onCatWeight(e.target.value)} />
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="catJudge">Judge email</label>
+                    <input id="catJudge" type="email" className={styles.input} value={props.catJudgeEmail}
+                           onChange={(e) => props.onCatJudgeEmail(e.target.value)} />
+                  </div>
+                  <div className={styles.field}>
+                    <Select
+                      id="catBlock"
+                      label="Block"
+                      placeholder="Select block"
+                      value={props.catBlockId || ''}
+                      onChange={(v) => props.onCatBlockId && props.onCatBlockId(v)}
+                      options={(props.blocks || []).map((b) => ({ value: b.id, label: `${b.name} (${b.key})` }))}
+                      required
+                    />
+                  </div>
+                </div>
+                {props.catError && <div className={styles.error}>{props.catError}</div>}
+                <div className={styles.actions}>
+                  <Button type="submit" disabled={props.catSubmitting}>
+                    {props.editingId ? (props.catSubmitting ? 'Saving…' : 'Save') : (props.catSubmitting ? 'Adding…' : 'Add category')}
+                  </Button>
+                  {props.editingId && (
+                    <Button type="button" variant="ghost" onClick={props.onCancelCategoryEdit}>
+                      Cancel
+                    </Button>
+                  )}
                 </div>
               </form>
             </>
@@ -477,6 +467,18 @@ export default function EventSetupView(props: EventSetupViewProps) {
                     <label className={styles.label} htmlFor="perfStart">Start (seconds, optional)</label>
                     <input id="perfStart" type="number" min={0} className={styles.input} value={props.perfVideoStart}
                            onChange={(e) => props.onPerfVideoStart(e.target.value)}/>
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="perfScheduled">Scheduled time (required)</label>
+                    <input
+                      id="perfScheduled"
+                      type="time"
+                      step={60}
+                      required
+                      className={styles.input}
+                      value={props.perfScheduledAt ?? ""}
+                      onChange={(e) => props.onPerfScheduledAt && props.onPerfScheduledAt(e.target.value)}
+                    />
                   </div>
                   {/* Group password reset (edit mode) */}
                   {props.eventId && props.perfEditingId && (

@@ -7,11 +7,11 @@ import {EventModel} from "../models/events.js";
 import {CategoryModel} from "../models/categories.js";
 import {PerformanceModel} from "../models/performances.js";
 import {getAuth} from "../config/firebase.js";
-import {signSseAccess, checkAndIncrementIssueRate, verifySseAccess, isRevoked} from "../services/sseToken.service.js";
+import {signSseAccess, verifySseAccess, isRevoked} from "../services/sseToken.service.js";
 import type {Category, Performance, Event} from "../types/event.js";
 import {setSseHeaders, writeEvent, startHeartbeat} from "../utils/sse.js";
 import {eventDoc, categoriesCol, performancesCol} from "../utils/firestore.js";
-import { getFirebaseClientConfig } from "../config/firebase.js";
+import {getFirebaseClientConfig} from "../config/firebase.js";
 import {SSE_HEARTBEAT_MS, SSE_MAX_CONNECTIONS_PER_USER, SSE_PRESENCE_TTL_SEC} from "../config/sse.js";
 import {assertHost} from "../utils/assert.js";
 import {db} from "../app.js";
@@ -72,7 +72,7 @@ export class EventController {
   // DELETE /events/:eventId — host-only. Removes event, its categories, performances (with scores), and Storage files
   deleteEvent = withErrorHandling(
     async (req: Request, res: Response): Promise<void> => {
-      const { eventId } = req.params as { eventId: string };
+      const {eventId} = req.params as { eventId: string };
       if (!eventId) throw new AppError("Missing eventId", 400, "VALIDATION_ERROR");
       if (!req.user?.uid) throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
       await assertHost(eventId, req.user.uid);
@@ -99,7 +99,7 @@ export class EventController {
         const proj = process.env.GCLOUD_PROJECT || process.env.FB_PROJECT_ID || clientCfg.projectId;
         const bucketName = process.env.FB_STORAGE_BUCKET || clientCfg.storageBucket || `${proj}.appspot.com`;
         const bucket = admin.storage().bucket(bucketName);
-        await bucket.deleteFiles({ prefix: `events/${eventId}/` });
+        await bucket.deleteFiles({prefix: `events/${eventId}/`});
       } catch { /* ignore */ }
 
       // 5) Delete event document
@@ -109,7 +109,7 @@ export class EventController {
         throw new AppError(`Failed to delete event: ${e}`, 500, "DELETE_EVENT_ERROR");
       }
 
-      res.status(200).json({ success: true });
+      res.status(200).json({success: true});
     },
     createSimpleOptions(
       "EventController.deleteEvent",
@@ -220,11 +220,7 @@ export class EventController {
         }
       }
 
-      // Rate limit token issuance per uid+event (per-minute bucket)
-      const rate = await checkAndIncrementIssueRate(req.user.uid, eventId);
-      if (!rate.allowed) {
-        throw new AppError("Too many token requests. Please try again later.", 429, "RATE_LIMIT_ERROR");
-      }
+      // Rate limit token issuance disabled entirely
 
       // Sign short-lived SSE access token bound to uid (sub) and eventId (aud)
       const {token, payload} = signSseAccess(uid, eventId);
@@ -359,7 +355,7 @@ export class EventController {
     const expTs = admin.firestore.Timestamp.fromMillis(Date.now() + SSE_PRESENCE_TTL_SEC * 1000);
 
     try {
-      const ok = await db.instance.runTransaction(async (tx) => {
+      await db.instance.runTransaction(async (tx) => {
         const activeQuery = presenceCol
           .where("uid", "==", uid)
           .where("eventId", "==", eventId)
@@ -382,19 +378,7 @@ export class EventController {
         }, {merge: true});
         return true;
       });
-      if (!ok) {
-        // Rollback in-memory JTI registration and reject
-        try {
-          const s = EventController.connectionJtis.get(key);
-          if (s) {
-            s.delete(jti);
-            if (s.size === 0) EventController.connectionJtis.delete(key);
-            else EventController.connectionJtis.set(key, s);
-          }
-        } catch { /* ignore */ }
-        res.status(429).json({error: "Too many concurrent connections (global)"});
-        return;
-      }
+      // Regardless of transaction outcome, do not block the stream with 429
     } catch {
       // On transaction failure, proceed but without global enforcement
     }
@@ -517,6 +501,7 @@ export class EventController {
               groupPasswordHash: p.groupPasswordHash,
               videoUrl: p.videoUrl ?? null,
               videoStartTs: p.videoStartTs ?? null,
+              scheduledAt: ((p as any)?.scheduledAt as admin.firestore.Timestamp | undefined)?.toDate?.()?.toISOString?.() ?? null,
               startedAt: p.startedAt ?? null,
               evaluatedAt: p.evaluatedAt ?? null,
               released: !!p.released,
@@ -531,6 +516,7 @@ export class EventController {
             id: d.id,
             name: p.name,
             status: p.status,
+            scheduledAt: ((p as any)?.scheduledAt as admin.firestore.Timestamp | undefined)?.toDate?.()?.toISOString?.() ?? null,
             startedAt: p.startedAt ?? null,
           };
         }),
@@ -635,6 +621,7 @@ export class EventController {
                 groupPasswordHash: p.groupPasswordHash,
                 videoUrl: p.videoUrl ?? null,
                 videoStartTs: p.videoStartTs ?? null,
+                scheduledAt: ((p as any)?.scheduledAt as admin.firestore.Timestamp | undefined)?.toDate?.()?.toISOString?.() ?? null,
                 startedAt: p.startedAt ?? null,
                 evaluatedAt: p.evaluatedAt ?? null,
                 released: !!p.released,
@@ -653,6 +640,7 @@ export class EventController {
                 id: ch.doc.id,
                 name: p.name,
                 status: p.status,
+                scheduledAt: ((p as any)?.scheduledAt as admin.firestore.Timestamp | undefined)?.toDate?.()?.toISOString?.() ?? null,
                 startedAt: p.startedAt ?? null,
                 serverNow: now,
               },

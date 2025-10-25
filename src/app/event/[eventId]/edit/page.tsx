@@ -20,6 +20,7 @@ import {
   updateBlock,
   deleteBlock,
 } from "@/api/events.request";
+import { comparePerformancesByScheduledAt, formatScheduledHHMM } from "@/lib/scheduledAt";
 
 export default function EditEventPage() {
   const params = useParams<{ eventId: string }>();
@@ -63,6 +64,7 @@ export default function EditEventPage() {
   const [perfVideoStart, setPerfVideoStart] = useState<string>("");
   const [perfClassification, setPerfClassification] = useState<string>("");
   const [perfLocation, setPerfLocation] = useState<string>("");
+  const [perfScheduledAt, setPerfScheduledAt] = useState<string>("");
 
   // Blocks manager
   const [blocks, setBlocks] = useState<Block[]>([]);
@@ -118,6 +120,7 @@ export default function EditEventPage() {
             status,
             videoUrl: p.videoUrl ?? null,
             videoStartTs: typeof p.videoStartTs === "number" ? p.videoStartTs : (p.videoStartTs === null ? null : undefined),
+            scheduledAt: (typeof (p as any).scheduledAt === "string" || (p as any).scheduledAt === null) ? (p as any).scheduledAt as string | null : null,
             startedAt: (typeof p.startedAt === "string" || p.startedAt === null) ? p.startedAt : null,
             evaluatedAt: (typeof p.evaluatedAt === "string" || p.evaluatedAt === null) ? p.evaluatedAt : null,
             released: typeof p.released === "boolean" ? p.released : undefined,
@@ -126,7 +129,7 @@ export default function EditEventPage() {
           } as Performance;
         });
         setCategories(cats as Category[]);
-        setPerformances(perfs as Performance[]);
+        setPerformances((perfs as Performance[]).slice().sort(comparePerformancesByScheduledAt));
         // Build judge email map from either judgeEmail or judge.email
         const judgeMap: Record<string, string> = {};
         cats.forEach((c: Category) => {
@@ -140,7 +143,7 @@ export default function EditEventPage() {
         setBlocksLoading(true); setBlocksError(null);
         try {
           const bl = await listBlocks(eventId);
-          if (!cancelled) setBlocks(bl);
+          if (!cancelled) setBlocks((bl || []).slice().sort((a, b) => (a.order - b.order)));
         } catch (e) {
           if (!cancelled) setBlocksError((e as Error)?.message || "Failed to load blocks");
         } finally {
@@ -279,6 +282,7 @@ export default function EditEventPage() {
     setPerfPassword("");
     setPerfClassification((p.classification ?? "") as string);
     setPerfLocation((p.location ?? "") as string);
+    setPerfScheduledAt(formatScheduledHHMM((p as any).scheduledAt) || "");
   };
 
   const onDeletePerformance = async (id: string, name: string) => {
@@ -304,6 +308,10 @@ export default function EditEventPage() {
       const start = perfVideoStart.trim() === "" ? null : Number(perfVideoStart);
       if (start !== null && (Number.isNaN(start) || start < 0)) throw new Error("Start must be a non-negative number");
 
+      // Validate required scheduled time HH:MM
+      const sched = perfScheduledAt.trim();
+      if (!/^\d{1,2}:\d{2}$/.test(sched)) throw new Error("Вкажіть час у форматі ГГ:ХХ");
+
       if (perfEditingId) {
         const updated = await updatePerf(eventId, perfEditingId, {
           name,
@@ -311,8 +319,10 @@ export default function EditEventPage() {
           videoStartTs: start,
           classification: (perfClassification.trim() === "" ? null : perfClassification.trim()),
           location: (perfLocation.trim() === "" ? null : perfLocation.trim()),
+          // Send HH:MM only
+          scheduledAt: sched,
         });
-        setPerformances(prev => prev.map(x => (x.id === updated.id ? updated : x)));
+        setPerformances(prev => prev.map(x => (x.id === updated.id ? updated : x)).slice().sort(comparePerformancesByScheduledAt));
       } else {
         if (!perfPassword.trim()) throw new Error("Enter group password to create");
         const created = await addPerformance(eventId, {
@@ -322,8 +332,10 @@ export default function EditEventPage() {
           videoStartTs: start,
           classification: (perfClassification.trim() === "" ? null : perfClassification.trim()),
           location: (perfLocation.trim() === "" ? null : perfLocation.trim()),
+          // Send HH:MM only
+          scheduledAt: sched,
         });
-        setPerformances(prev => [created, ...prev]);
+        setPerformances(prev => [created, ...prev].slice().sort(comparePerformancesByScheduledAt));
       }
 
       setPerfEditingId(null);
@@ -333,6 +345,7 @@ export default function EditEventPage() {
       setPerfVideoStart("");
       setPerfClassification("");
       setPerfLocation("");
+      setPerfScheduledAt("");
     } catch (e) {
       const msg = (e as Error).message || "Failed to save performance";
       setPerfError(msg);
@@ -413,6 +426,7 @@ export default function EditEventPage() {
       perfPassword={perfPassword}
       perfVideoUrl={perfVideoUrl}
       perfVideoStart={perfVideoStart}
+      perfScheduledAt={perfScheduledAt}
       perfClassification={perfClassification}
       perfLocation={perfLocation}
       onEditPerformance={onEditPerformance}
@@ -422,6 +436,7 @@ export default function EditEventPage() {
       onPerfPassword={setPerfPassword}
       onPerfVideoUrl={setPerfVideoUrl}
       onPerfVideoStart={setPerfVideoStart}
+      onPerfScheduledAt={setPerfScheduledAt}
       onPerfClassification={setPerfClassification}
       onPerfLocation={setPerfLocation}
       onCancelPerformanceEdit={onCancelPerformanceEdit}
@@ -457,14 +472,20 @@ export default function EditEventPage() {
         e.preventDefault();
         try {
           if (!blockName.trim()) throw new Error('Enter block name');
-          if (!blockKey.trim()) throw new Error('Enter block key');
+          const generatedKey = (() => {
+            const s = blockName.toLowerCase().trim()
+              .replace(/[^a-z0-9]+/g, '-')
+              .replace(/^-+|-+$/g, '')
+              .replace(/-{2,}/g, '-');
+            return s || 'block';
+          })();
           const ord = blockOrder.trim() === '' ? undefined : Number(blockOrder);
           if (typeof ord !== 'undefined' && (!Number.isFinite(ord) || ord < 0)) throw new Error('Order must be a non-negative number');
           if (blockEditingId) {
-            const b = await updateBlock(eventId, { blockId: blockEditingId, name: blockName.trim(), key: blockKey.trim(), order: ord, color: blockColor || null });
+            const b = await updateBlock(eventId, { blockId: blockEditingId, name: blockName.trim(), key: generatedKey, order: ord, color: blockColor || null });
             setBlocks(prev => prev.map(x => x.id === b.id ? b : x));
           } else {
-            const b = await createBlock(eventId, { name: blockName.trim(), key: blockKey.trim(), order: ord, color: blockColor || null });
+            const b = await createBlock(eventId, { name: blockName.trim(), key: generatedKey, order: ord, color: blockColor || null });
             setBlocks(prev => [...prev, b].sort((a, c) => (a.order - c.order)));
           }
           setBlockEditingId(null);

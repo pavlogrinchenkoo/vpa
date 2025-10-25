@@ -4,7 +4,7 @@ import helmet from "helmet";
 import morgan from "morgan";
 import admin from "firebase-admin";
 import {initializeFirebaseAdmin, getFirestore} from "./config/firebase.js";
-import {generalRateLimit} from "./middleware/auth.js";
+// import {generalRateLimit} from "./middleware/auth.js";
 import authRoutes from "./routes/auth.js";
 import userRoutes from "./routes/user.js";
 import eventRoutes from "./routes/event.js";
@@ -79,8 +79,8 @@ app.use(cors(corsOptions));
 // Ensure preflight requests (OPTIONS) get proper CORS headers
 app.options(/.*/, cors(corsOptions));
 
-// General rate limiting
-app.use(generalRateLimit);
+// General rate limiting disabled per request
+// app.use(generalRateLimit);
 
 // Logging
 app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
