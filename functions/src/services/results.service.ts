@@ -1,8 +1,7 @@
 import admin from "firebase-admin";
 import {AppError} from "../utils/errors.js";
-import {normalizeWeight, serverTimestamp} from "../utils/firestore.js";
+import {normalizeWeight, serverTimestamp, samplesJudgeCol} from "../utils/firestore.js";
 import {CategoryModel} from "../models/categories.js";
-import {ScoreModel} from "../models/scores.js";
 import {ResultsModel} from "../models/results.model.js";
 import {LeaderboardModel} from "../models/leaderboard.model.js";
 import {PerformanceModel} from "../models/performances.js";
@@ -14,7 +13,6 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export class ResultsService {
   private catModel = new CategoryModel();
-  private scoreModel = new ScoreModel();
   private perfModel = new PerformanceModel();
   private eventModel = new EventModel();
   private userModel = new UserModel();
@@ -25,10 +23,9 @@ export class ResultsService {
   async computePerformanceResults(eventId: string, performanceId: string): Promise<({id: string} & PerformanceResultDoc)> {
     try {
       const t0 = Date.now();
-      console.info(`[ResultsService] computePerformanceResults start`, {eventId, performanceId});
-      const [categoriesRaw, scores, eventDoc, perfDoc] = await Promise.all([
+      console.info("[ResultsService] computePerformanceResults start", {eventId, performanceId});
+      const [categoriesRaw, eventDoc, perfDoc] = await Promise.all([
         this.catModel.list(eventId),
-        this.scoreModel.listAll(eventId, performanceId),
         this.eventModel.get(eventId),
         this.perfModel.get(eventId, performanceId),
       ]);
@@ -48,16 +45,42 @@ export class ResultsService {
       }
       const catsWeighted = categories.map((c) => ({...c, weight: c.weight / sumW}));
 
-      // Build per-category aggregation across judges
+      // Build per-category aggregation across assigned judges using samples (per-second average)
+      type Pt = { t: number; v: number };
       const perCatAgg = new Map<string, {sum: number; count: number}>();
       const judgeUids = new Set<string>();
-      for (const s of scores) {
-        if (s.judgeUid) judgeUids.add(s.judgeUid);
-        for (const it of s.items) {
-          const clamped = Math.max(0, Math.min(100, it.score));
-          const agg = perCatAgg.get(it.categoryId) || {sum: 0, count: 0};
-          perCatAgg.set(it.categoryId, {sum: agg.sum + clamped, count: agg.count + 1});
+      // Resolve startedAtMs to map absolute sample timestamps to seconds
+      const startedAtMs = (perfDoc && (perfDoc as any).startedAt && typeof (perfDoc as any).startedAt.toMillis === "function")
+        ? Number((perfDoc as any).startedAt.toMillis())
+        : null;
+      for (const cat of catsWeighted) {
+        const judgeUid = (cat as { judgeId?: string | null }).judgeId || null;
+        if (!judgeUid) continue;
+        judgeUids.add(judgeUid);
+        if (!startedAtMs) continue; // if not started, no samples
+        const chunksSnap = await samplesJudgeCol(eventId, performanceId, judgeUid).get();
+        const all: Pt[] = [];
+        chunksSnap.docs.forEach((d) => {
+          const data = d.data() as { samples?: Pt[] };
+          if (Array.isArray(data?.samples)) {
+            for (const s of data.samples) if (s && Number.isFinite(s.t) && Number.isFinite(s.v)) all.push({ t: s.t, v: s.v });
+          }
+        });
+        if (all.length === 0) continue;
+        all.sort((a, b) => a.t - b.t);
+        // Reduce to per-second values (latest per second)
+        const bySec = new Map<number, { v: number; ts: number }>();
+        for (const s of all) {
+          const sec = Math.floor((s.t - startedAtMs) / 1000);
+          if (sec < 0) continue;
+          const prev = bySec.get(sec);
+          if (!prev || s.t >= prev.ts) bySec.set(sec, { v: s.v, ts: s.t });
         }
+        const vals = Array.from(bySec.values()).map((x) => x.v);
+        if (vals.length === 0) continue;
+        const avg = vals.reduce((acc, v) => acc + Math.max(0, Math.min(100, v)), 0) / vals.length;
+        const agg = perCatAgg.get(cat.id) || { sum: 0, count: 0 };
+        perCatAgg.set(cat.id, { sum: agg.sum + avg, count: agg.count + 1 });
       }
 
       // Optional judgeName enrichment (best-effort)
@@ -71,24 +94,25 @@ export class ResultsService {
         );
       }
 
-      // Build categories entries per judge-category for materialized doc
+      // Build categories entries per judge-category for materialized doc (using samples average)
       const resultEntries: ResultCategoryEntry[] = [];
-      for (const s of scores) {
-        for (const it of s.items) {
-          const cat = catsWeighted.find((c) => c.id === it.categoryId);
-          if (!cat) continue; // skip unknown
-          resultEntries.push({
-            categoryId: cat.id,
-            categoryName: cat.name,
-            color: cat.color,
-            weight: cat.weight,
-            weightDisplay: `${Math.round((cat.weight || 0) * 100)}%`,
-            judgeId: s.judgeUid,
-            judgeName: judgeNames.get(s.judgeUid) ?? null,
-            judgeDisplayName: judgeNames.get(s.judgeUid) ?? null,
-            score: Math.max(0, Math.min(100, it.score)),
-          });
-        }
+      for (const cat of catsWeighted) {
+        const judgeUid = (cat as { judgeId?: string | null }).judgeId || null;
+        if (!judgeUid) continue;
+        const agg = perCatAgg.get(cat.id);
+        if (!agg || agg.count === 0) continue;
+        const avg = agg.sum / agg.count;
+        resultEntries.push({
+          categoryId: cat.id,
+          categoryName: cat.name,
+          color: cat.color,
+          weight: cat.weight,
+          weightDisplay: `${Math.round((cat.weight || 0) * 100)}%`,
+          judgeId: judgeUid,
+          judgeName: judgeNames.get(judgeUid) ?? null,
+          judgeDisplayName: judgeNames.get(judgeUid) ?? null,
+          score: round2(Math.max(0, Math.min(100, avg))),
+        });
       }
 
       // Compute per-category average and overall weighted total

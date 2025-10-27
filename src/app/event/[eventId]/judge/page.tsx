@@ -140,6 +140,16 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
   const [scorePoints, setScorePoints] = useState<ScorePoint[]>([]);
   const scoringStartRef = useRef<number | null>(null);
   const [recordSec, setRecordSec] = useState(0);
+  // LocalStorage persistence for per-second samples (all points + pending to send)
+  const sampleStorageKey = useMemo(() => `judge:samples:${eventId}:${perfId}`, [eventId, perfId]);
+  // Simple values-only storage for verification (no seconds)
+  const simpleValuesKey = useMemo(() => `judge:values:${eventId}:${perfId}`, [eventId, perfId]);
+  const allPointsRef = useRef<ScorePoint[]>([]); // full session points for average (visual or reloaded)
+  const pendingRef = useRef<Array<{ t: number; v: number }>>([]); // raw samples awaiting upload
+  const sendingRef = useRef<boolean>(false);
+  const sampleTimerRef = useRef<number | null>(null);
+  const lastSampleSecRef = useRef<number>(-1);
+  const [avgAll, setAvgAll] = useState<number>(50);
 
   useEffect(() => {
     // Reset on mount
@@ -154,15 +164,41 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
     };
   }, []);
 
+  // Load saved samples from LocalStorage (to survive reloads) and initialize avgAll
+  useEffect(() => {
+    try {
+      const raw = typeof window !== "undefined" ? window.localStorage.getItem(sampleStorageKey) : null;
+      if (!raw) return;
+      const obj = JSON.parse(raw) as { points?: Array<{ t: number; v: number }>; pending?: Array<{ t: number; v: number }> };
+      const pts = Array.isArray(obj?.points) ? obj.points.filter((p) => Number.isFinite(p?.t) && Number.isFinite(p?.v)) : [];
+      const pend = Array.isArray(obj?.pending) ? obj.pending.filter((p) => Number.isFinite(p?.t) && Number.isFinite(p?.v)) : [];
+      allPointsRef.current = pts.map((p, i) => ({ t: i, v: Math.max(0, Math.min(100, Math.round(p.v))) })); // normalize for average calc
+      pendingRef.current = pend;
+      // Seed stats
+      if (allPointsRef.current.length > 0) {
+        const s = allPointsRef.current.reduce((acc, p) => acc + p.v, 0);
+        const avg = Math.round(s / allPointsRef.current.length);
+        setAvgAll(avg);
+        try { onFinalScoreChange(avg); } catch { /* noop */ }
+        // Last recorded absolute second from pending raw timestamps for dedupe
+        const lastAbs = pend.length > 0 ? pend[pend.length - 1]?.t : undefined;
+        if (Number.isFinite(lastAbs)) lastSampleSecRef.current = Math.floor((lastAbs as number) / 1000);
+      }
+    } catch {
+      // ignore parse errors
+    }
+  }, [sampleStorageKey, onFinalScoreChange]);
+
   // Exit prompt state
   const [exitOpen, setExitOpen] = useState(false);
   const avgScore = useMemo(() => {
+    // visual-only average (timeline points since component mount)
     if (!scorePoints || scorePoints.length === 0) return 50;
     const s = scorePoints.reduce((acc, p) => acc + p.v, 0);
     return Math.round(s / scorePoints.length);
   }, [scorePoints]);
   const [customScore, setCustomScore] = useState<string>("");
-  const applyExit = useCallback((val: number) => {
+  const applyExit = useCallback(async (val: number) => {
     const clamped = Math.max(0, Math.min(100, Math.round(val)));
     onFinalScoreChange(clamped);
     // Stop recording to finalize audio and trigger upload
@@ -179,29 +215,151 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
         recordTimerRef.current = null;
       }
     }
-    setExitOpen(false);
-    onExit && onExit();
-  }, [onFinalScoreChange, onExit]);
-
-  const sendSingleSample = useCallback(async () => {
-    if (!scoringEnabled) return; // disabled during commenting phase
-    const now = Date.now();
-    if (scoringStartRef.current === null) scoringStartRef.current = now;
-    const tSec = Math.max(0, Math.floor((now - scoringStartRef.current) / 1000));
-    const s = { t: now, v: sliderValue };
+    // Try to flush any remaining pending samples
     try {
-      await postSamples(eventId, perfId, s);
-      setDisplayValue(sliderValue);
-      setScorePoints((pts) => {
-        const last = pts[pts.length - 1];
-        if (last && last.t === tSec && last.v === s.v) return pts;
-        return [...pts, { t: tSec, v: s.v }];
-      });
-      onFinalScoreChange(sliderValue);
+      for (let i = 0; i < 3; i++) {
+        if (pendingRef.current.length === 0) break;
+        // eslint-disable-next-line no-await-in-loop
+        await maybeSendPending();
+      }
+    } catch { /* ignore */ }
+    setExitOpen(false);
+    // Clear local samples cache for this performance
+    try {
+      if (typeof window !== "undefined") {
+        window.localStorage.removeItem(sampleStorageKey);
+        window.localStorage.removeItem(simpleValuesKey);
+      }
+    } catch { /* ignore */ }
+    onExit && onExit();
+  }, [onFinalScoreChange, onExit, sampleStorageKey, simpleValuesKey]);
+
+  const saveLocal = useCallback(() => {
+    try {
+      const payload = {
+        // store absolute-time pending samples for reliable host aggregation; points are only for average calc
+        points: allPointsRef.current.map((p) => ({ t: p.t, v: p.v })),
+        pending: pendingRef.current,
+      };
+      if (typeof window !== "undefined") window.localStorage.setItem(sampleStorageKey, JSON.stringify(payload));
+    } catch { /* ignore */ }
+  }, [sampleStorageKey]);
+
+  // Save simple array of scores (values only) for quick verification
+  const saveSimpleValues = useCallback(() => {
+    try {
+      const vals = allPointsRef.current.map((p) => p.v);
+      if (typeof window !== "undefined") window.localStorage.setItem(simpleValuesKey, JSON.stringify(vals));
+    } catch { /* ignore */ }
+  }, [simpleValuesKey]);
+
+  const maybeSendPending = useCallback(async (force: boolean = false) => {
+    if (sendingRef.current) return;
+    if (!force && !scoringEnabled) return;
+    if (pendingRef.current.length === 0) return;
+    sendingRef.current = true;
+    try {
+      // Send in chunks to respect backend max 500 samples per request
+      const batch = pendingRef.current.slice(0, 300);
+      await postSamples(eventId, perfId, batch);
+      pendingRef.current = pendingRef.current.slice(batch.length);
+      saveLocal();
     } catch {
-      // ignore transient errors
+      // keep pending on failure
+    } finally {
+      sendingRef.current = false;
     }
-  }, [eventId, perfId, sliderValue, onFinalScoreChange, scoringEnabled]);
+  }, [eventId, perfId, scoringEnabled, saveLocal]);
+
+  const tickAndQueueSample = useCallback(() => {
+    if (!scoringEnabled) return;
+    const now = Date.now();
+    const sec = Math.floor(now / 1000);
+    if (sec === lastSampleSecRef.current) return; // only one sample per second
+    lastSampleSecRef.current = sec;
+    const val = sliderValue;
+    // Update visual timeline using seconds since local mount
+    const tSec = scoringStartRef.current ? Math.max(0, Math.floor((now - scoringStartRef.current) / 1000)) : 0;
+    setScorePoints((pts) => [...pts, { t: tSec, v: val }]);
+    setDisplayValue(val);
+    // Update full-session points for average
+    allPointsRef.current.push({ t: allPointsRef.current.length, v: val });
+    // Queue raw sample with absolute t for backend
+    pendingRef.current.push({ t: now, v: val });
+    // Recompute average across all points and lift up
+    const sum = allPointsRef.current.reduce((acc, p) => acc + p.v, 0);
+    const avg = Math.round(sum / Math.max(1, allPointsRef.current.length));
+    setAvgAll(avg);
+    try { onFinalScoreChange(avg); } catch { /* ignore */ }
+    // Persist and try to flush
+    saveLocal();
+    saveSimpleValues();
+    void maybeSendPending();
+  }, [scoringEnabled, sliderValue, onFinalScoreChange, saveLocal, saveSimpleValues, maybeSendPending]);
+
+  // Log computed average when scoring is turned off (end evaluation)
+  const prevScoringRef = useRef<boolean>(scoringEnabled);
+  useEffect(() => {
+    if (prevScoringRef.current && !scoringEnabled) {
+      const vals = allPointsRef.current.map((p) => p.v);
+      const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+      // Print local verification to console with two decimals
+      // eslint-disable-next-line no-console
+      console.log("[Judge] Local samples average:", Number(avg.toFixed(2)), "count:", vals.length);
+      // Attempt final flush of any remaining pending samples after scoring is disabled
+      // Try a few times to overcome network latency
+      (async () => {
+        try {
+          for (let i = 0; i < 3; i++) {
+            if (pendingRef.current.length === 0) break;
+            // eslint-disable-next-line no-await-in-loop
+            await maybeSendPending(true);
+            if (pendingRef.current.length === 0) break;
+            // small delay between attempts
+            // eslint-disable-next-line no-await-in-loop
+            await new Promise((r) => setTimeout(r, 200));
+          }
+        } catch { /* ignore */ }
+      })();
+    }
+    prevScoringRef.current = scoringEnabled;
+  }, [scoringEnabled, maybeSendPending]);
+
+  // Immediate UI update when user releases the slider within the same second (server will get the next-tick value)
+  const sendSingleSample = useCallback(() => {
+    if (!scoringEnabled) return;
+    const now = Date.now();
+    const tSec = scoringStartRef.current ? Math.max(0, Math.floor((now - scoringStartRef.current) / 1000)) : 0;
+    setDisplayValue(sliderValue);
+    setScorePoints((pts) => {
+      if (pts.length === 0) return [{ t: tSec, v: sliderValue }];
+      const next = pts.slice();
+      next[next.length - 1] = { ...next[next.length - 1], v: sliderValue };
+      return next;
+    });
+  }, [scoringEnabled, sliderValue]);
+
+  // Start per-second sampler
+  useEffect(() => {
+    if (!scoringEnabled) return;
+    if (sampleTimerRef.current) {
+      window.clearInterval(sampleTimerRef.current);
+      sampleTimerRef.current = null;
+    }
+    // Fire first tick immediately to avoid waiting full second on start
+    try { tickAndQueueSample(); } catch { /* ignore */ }
+    sampleTimerRef.current = window.setInterval(() => {
+      try { tickAndQueueSample(); } catch { /* ignore */ }
+    }, 1000);
+    return () => {
+      if (sampleTimerRef.current) {
+        window.clearInterval(sampleTimerRef.current);
+        sampleTimerRef.current = null;
+      }
+      // Fire-and-forget flush pending on unmount (force to bypass scoringEnabled)
+      try { void maybeSendPending(true); } catch { /* ignore */ }
+    };
+  }, [scoringEnabled, tickAndQueueSample]);
 
   const onSliderChange = useCallback((v: number) => {
     setSliderValue(v);
@@ -457,7 +615,7 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
             nowSec={recordSec}
             currentValue={displayValue}
             initial={50}
-            smoothing={0.5}
+            smoothing={0.0}
           />
         </div>
         <div className={styles.sliderRow}>
@@ -517,7 +675,7 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
             <div className={styles.countdownBox} style={{ maxWidth: 420 }}>
               <div className={styles.countdownLabel}>Confirm final score</div>
               <div style={{ marginTop: 10, color: 'var(--text)' }}>
-                Based on the performance graphical information, your score is <strong>{avgScore}</strong>.
+                Based on the performance graphical information, your score is <strong>{avgAll}</strong>.
               </div>
               <div style={{ marginTop: 8, color: 'var(--muted)', fontSize: 13 }}>You may accept this score or enter your own.</div>
               <div style={{ display: 'flex', gap: 8, marginTop: 12, alignItems: 'center' }}>
@@ -531,7 +689,7 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
                   className={styles.valueBox}
                   style={{ width: 160 }}
                 />
-                <button className={styles.btn} onClick={() => applyExit(avgScore)}>Use suggested</button>
+                <button className={styles.btn} onClick={() => applyExit(avgAll)}>Use suggested</button>
                 <button className={styles.btnDanger} onClick={() => applyExit(customScore.trim() === '' ? avgScore : Number(customScore))}>Submit</button>
                 <button className={styles.btn} onClick={() => setExitOpen(false)}>Cancel</button>
               </div>
@@ -801,10 +959,8 @@ export default function JudgePage() {
     setSubmitBusy(true);
     setSubmitError(null);
     try {
-      const scoreVal = lastScore ?? 50;
-      const body: ScoreSubmitRequest = {
-        items: [{categoryId: assignedCategory.id, score: scoreVal}]
-      };
+      // Scores are computed from samples; submit only comment/audio metadata
+      const body: ScoreSubmitRequest = {};
       if (withAudio && audioPath) {
         body.audio = {path: audioPath};
       }
@@ -816,31 +972,9 @@ export default function JudgePage() {
     } finally {
       setSubmitBusy(false);
     }
-  }, [assignedCategory, lastScore, eventId, keyFor]);
+  }, [assignedCategory, eventId, keyFor]);
 
-  // Autosave latest score while in scoring mode (debounced) so host can finish safely
-  const autosaveTimerRef = useRef<number | null>(null);
-  useEffect(() => {
-    // Only autosave during active scoring and when a category is assigned
-    if (mode !== "scoring" || !assignedCategory) return;
-    const perfId = lastScoredPerfIdRef.current || activePerfId;
-    if (!perfId || lastScore == null) return;
-    if (autosaveTimerRef.current) {
-      window.clearTimeout(autosaveTimerRef.current);
-      autosaveTimerRef.current = null;
-    }
-    autosaveTimerRef.current = window.setTimeout(() => {
-      void submitPerformanceScores(eventId, perfId, {
-        items: [{ categoryId: assignedCategory.id, score: lastScore }]
-      }).catch(() => void 0);
-    }, 1200);
-    return () => {
-      if (autosaveTimerRef.current) {
-        window.clearTimeout(autosaveTimerRef.current);
-        autosaveTimerRef.current = null;
-      }
-    };
-  }, [mode, lastScore, assignedCategory, eventId, activePerfId]);
+  // Autosave numeric score removed: evaluation totals are computed from per-second samples
 
   useEffect(() => {
     if (mode === "summary") {

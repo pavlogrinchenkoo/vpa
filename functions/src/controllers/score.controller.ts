@@ -6,8 +6,8 @@ import {ScoreModel} from "../models/scores.js";
 import {CategoryModel} from "../models/categories.js";
 import {EventModel} from "../models/events.js";
 import {PerformanceModel} from "../models/performances.js";
-import type {ScoreItem} from "../types/score.js";
 
+// Accept comment/audio only; items are deprecated and ignored if present
 const scoreInputSchema = z.object({
   items: z.array(
     z.object({
@@ -15,7 +15,7 @@ const scoreInputSchema = z.object({
       score: z.number().min(0).max(100),
       comment: z.string().max(500).optional(),
     })
-  ).min(1),
+  ).optional(),
   comment: z.string().max(1000).optional(),
   audio: z.object({
     path: z.string().min(1),
@@ -47,19 +47,15 @@ export class ScoreController {
       if (!perf) throw new AppError("Performance not found", 404, "PERFORMANCE_NOT_FOUND");
 
       // Validate input
-      const {items, comment, audio} = scoreInputSchema.parse(req.body || {});
+      const {comment, audio} = scoreInputSchema.parse(req.body || {});
 
-      // Validate categories and judge assignment
+      // Ensure judge has at least one assigned category in this event
       const cats = await this.categoryModel.list(eventId);
-      const catMap = new Map(cats.map((c) => [c.id, c] as const));
+      const assigned = cats.some((c) => c.judgeId === judgeUid);
+      if (!assigned) throw new AppError("You are not an assigned judge for this event", 403, "NOT_ASSIGNED_JUDGE");
 
-      const invalidCat = items.find((it) => !catMap.has(it.categoryId));
-      if (invalidCat) throw new AppError(`Unknown categoryId: ${invalidCat.categoryId}`, 400, "INVALID_CATEGORY");
-
-      const notOwned = items.find((it) => (catMap.get(it.categoryId)?.judgeId || null) !== judgeUid);
-      if (notOwned) throw new AppError("You are not assigned as judge for one or more categories", 403, "NOT_JUDGE_FOR_CATEGORY");
-
-      const saved = await this.scoreModel.upsert(eventId, performanceId, judgeUid, {items: items as ScoreItem[], comment, audio});
+      // Store only comment/audio (scores are computed from samples)
+      const saved = await this.scoreModel.upsert(eventId, performanceId, judgeUid, {items: [], comment, audio});
       res.status(200).json(saved);
     },
     createValidationOptions(

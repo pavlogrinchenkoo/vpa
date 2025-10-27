@@ -4,21 +4,17 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="e8661e51-9ffd-4eea-a26c-d7edf300e46c" name="Changes" comment="[EVENTS] Fixed bugs">
+    <list default="true" id="e8661e51-9ffd-4eea-a26c-d7edf300e46c" name="Changes" comment="[EVENTS] Added scoringEnabled toggle and finalized end evaluation functionality.">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/config/firebase.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/config/firebase.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/config/sse.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/config/sse.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/controllers/event.controller.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/controllers/event.controller.ts" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/functions/src/controllers/performance.controller.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/controllers/performance.controller.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/functions/src/controllers/samples.controller.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/controllers/samples.controller.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/functions/src/controllers/score.controller.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/controllers/score.controller.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/functions/src/services/results.service.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/services/results.service.ts" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/functions/src/types/event.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/types/event.ts" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/api/events.request.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/api/events.request.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/edit/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/event/[eventId]/edit/page.tsx" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/host/HostAdminView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/event/[eventId]/host/HostAdminView.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/judge/JudgeView.module.scss" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/event/[eventId]/judge/JudgeView.module.scss" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/judge/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/event/[eventId]/judge/page.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/events/create/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/events/create/page.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/components/views/EventSetupView/EventSetupView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/components/views/EventSetupView/EventSetupView.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/components/widgets/ControlPanel/ControlPanel.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/components/widgets/ControlPanel/ControlPanel.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/lib/config.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/lib/config.ts" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -41,7 +37,7 @@
   }
 }</component>
   <component name="ProblemsViewState">
-    <option name="selectedTabId" value="ProjectErrors" />
+    <option name="selectedTabId" value="CurrentFile" />
   </component>
   <component name="ProjectColorInfo">{
   &quot;associatedIndex&quot;: 3
@@ -172,7 +168,7 @@
       <workItem from="1761235327783" duration="8357000" />
       <workItem from="1761292648294" duration="2713000" />
       <workItem from="1761314629410" duration="30000" />
-      <workItem from="1761401491166" duration="18969000" />
+      <workItem from="1761401491166" duration="36202000" />
     </task>
     <task id="LOCAL-00001" summary="[INIT] Init project">
       <option name="closed" value="true" />
@@ -270,7 +266,31 @@
       <option name="project" value="LOCAL" />
       <updated>1761401682270</updated>
     </task>
-    <option name="localTasksCounter" value="13" />
+    <task id="LOCAL-00013" summary="[EVENTS] Fixed bugs">
+      <option name="closed" value="true" />
+      <created>1761568058324</created>
+      <option name="number" value="00013" />
+      <option name="presentableId" value="LOCAL-00013" />
+      <option name="project" value="LOCAL" />
+      <updated>1761568058325</updated>
+    </task>
+    <task id="LOCAL-00014" summary="[EVENTS] Fixed bugs">
+      <option name="closed" value="true" />
+      <created>1761569946418</created>
+      <option name="number" value="00014" />
+      <option name="presentableId" value="LOCAL-00014" />
+      <option name="project" value="LOCAL" />
+      <updated>1761569946418</updated>
+    </task>
+    <task id="LOCAL-00015" summary="[EVENTS] Added scoringEnabled toggle and finalized end evaluation functionality.">
+      <option name="closed" value="true" />
+      <created>1761580332173</created>
+      <option name="number" value="00015" />
+      <option name="presentableId" value="LOCAL-00015" />
+      <option name="project" value="LOCAL" />
+      <updated>1761580332173</updated>
+    </task>
+    <option name="localTasksCounter" value="16" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -299,7 +319,8 @@
     <MESSAGE value="[EVENTS] Added video field" />
     <MESSAGE value="[EVENTS] Added free view" />
     <MESSAGE value="[EVENTS] Fixed bugs" />
-    <option name="LAST_COMMIT_MESSAGE" value="[EVENTS] Fixed bugs" />
+    <MESSAGE value="[EVENTS] Added scoringEnabled toggle and finalized end evaluation functionality." />
+    <option name="LAST_COMMIT_MESSAGE" value="[EVENTS] Added scoringEnabled toggle and finalized end evaluation functionality." />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>

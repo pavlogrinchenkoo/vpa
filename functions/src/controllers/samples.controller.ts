@@ -60,20 +60,29 @@ export class SamplesController {
       const perf = await this.perfModel.get(eventId, performanceId);
       if (!perf) throw new AppError("Performance not found", 404, "PERFORMANCE_NOT_FOUND");
       assertStatus(perf, ["In Progress"]);
-      // If scoring is disabled, reject samples (commenting-only phase)
+      // If scoring is disabled, accept only samples that were produced before the server-side end timestamp (with a small grace period)
+      let accepted = samples;
       if ((perf as any)?.scoringEnabled === false) {
-        throw new AppError("Scoring has ended for this performance", 409, "SCORING_ENDED");
+        const endedAtMs = (perf as any)?.scoringEndedAt?.toMillis?.() ?? null;
+        if (!endedAtMs) {
+          throw new AppError("Scoring has ended for this performance", 409, "SCORING_ENDED");
+        }
+        const graceMs = 3000; // allow client clock skew and network flush delay
+        accepted = samples.filter((s) => Number.isFinite(s.t) && s.t <= endedAtMs + graceMs);
+        if (accepted.length === 0) {
+          throw new AppError("Scoring has ended for this performance", 409, "SCORING_ENDED");
+        }
       }
 
       // Persist chunk under samples/{judgeUid}/chunks
       const col = samplesJudgeCol(eventId, performanceId, uid);
       const ref = await col.add({
-        samples,
-        count: samples.length,
+        samples: accepted,
+        count: accepted.length,
         createdAt: serverTimestamp(),
       });
 
-      res.status(201).json({success: true, count: samples.length, id: ref.id});
+      res.status(201).json({success: true, count: accepted.length, id: ref.id});
     },
     createValidationOptions(
       postSamplesSchema,

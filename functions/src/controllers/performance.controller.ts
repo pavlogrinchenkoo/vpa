@@ -4,16 +4,15 @@ import {z} from "zod";
 import {withErrorHandling, createValidationOptions} from "../utils/controller-wrapper.js";
 import {AppError} from "../utils/errors.js";
 import {assertHost, assertStatus} from "../utils/assert.js";
-import {serverTimestamp, resultDoc, leaderboardDoc, samplesRootCol, judgeStatusCol, pingsCol} from "../utils/firestore.js";
+import {serverTimestamp, resultDoc, leaderboardDoc, samplesRootCol, samplesJudgeCol, judgeStatusCol, pingsCol} from "../utils/firestore.js";
 import type {Performance} from "../types/event.js";
 import {PerformanceModel} from "../models/performances.js";
 import {hashPassword, verifyPassword as verifyPwd} from "../services/hash.service.js";
 import {randomBytes} from "crypto";
 import {signGroupAccess} from "../services/token.service.js";
 import {CategoryModel} from "../models/categories.js";
-import {ScoreModel} from "../models/scores.js";
 import {ResultsService} from "../services/results.service.js";
-import { getFirebaseClientConfig } from "../config/firebase.js";
+import {getFirebaseClientConfig} from "../config/firebase.js";
 
 const addPerformanceSchema = z.object({
   name: z.string().min(1).max(200),
@@ -37,7 +36,6 @@ const updatePerformanceSchema = z.object({
 export class PerformanceController {
   private model = new PerformanceModel();
   private categoryModel = new CategoryModel();
-  private scoreModel = new ScoreModel();
   private resultsService = new ResultsService();
 
   list = withErrorHandling(
@@ -69,7 +67,7 @@ export class PerformanceController {
       if (!perf) throw new AppError("Performance not found", 404, "PERFORMANCE_NOT_FOUND");
       assertStatus(perf, ["In Progress"]);
 
-      const updated = await this.model.update(eventId, performanceId, { scoringEnabled: false });
+      const updated = await this.model.update(eventId, performanceId, { scoringEnabled: false, scoringEndedAt: serverTimestamp() as any });
       if (!updated) throw new AppError("Failed to end performance evaluation", 500, "END_EVALUATION_ERROR");
       res.status(200).json(updated);
     },
@@ -237,29 +235,23 @@ export class PerformanceController {
       })();
 
       if (!force) {
-        // Validate that every relevant category has at least one score
-        // Relevant = weight > 0; categories with zero weight are ignored in completeness check
-        const [categories, scores] = await Promise.all([
-          this.categoryModel.list(eventId),
-          this.scoreModel.listAll(eventId, performanceId),
-        ]);
-
-        const byJudge = new Map<string, Set<string>>(); // judgeUid -> set(categoryId)
-        for (const s of scores) {
-          const set = byJudge.get(s.judgeUid) || new Set<string>();
-          for (const it of s.items) set.add(it.categoryId);
-          byJudge.set(s.judgeUid, set);
-        }
-
+        // Validate that every relevant category has at least one sample recorded
+        // Relevant = has assigned judge and weight > 0 (zero-weight categories are ignored)
+        const categories = await this.categoryModel.list(eventId);
+        const toCheck = categories.filter((c) => (typeof c.weight === "number" ? c.weight > 0 : true) && !!c.judgeId);
         const missing: Array<{id: string; name: string}> = [];
-        // Only require categories that are assigned to a judge and have positive weight
-        for (const c of categories.filter((c) => (typeof c.weight === "number" ? c.weight > 0 : true) && !!c.judgeId)) {
-          const set = byJudge.get(c.judgeId!);
-          if (!set || !set.has(c.id!)) missing.push({id: c.id!, name: c.name});
+        for (const c of toCheck) {
+          try {
+            const snap = await samplesJudgeCol(eventId, performanceId, String(c.judgeId)).limit(1).get();
+            if (snap.empty) missing.push({ id: c.id!, name: c.name });
+          } catch {
+            // On read error, consider as missing to be safe
+            missing.push({ id: c.id!, name: c.name });
+          }
         }
         if (missing.length > 0) {
           const list = missing.map((m) => m.name).join(", ");
-          throw new AppError(`Missing scores for categories: ${list}`, 422, "MISSING_CATEGORY_SCORES");
+          throw new AppError(`Missing samples for categories: ${list}`, 422, "MISSING_CATEGORY_SCORES");
         }
       }
 

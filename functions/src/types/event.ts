@@ -60,6 +60,9 @@ export interface Performance {
   // When status is In Progress, whether scoring (graph samples) is enabled.
   // If false, judges can continue recording audio comments but cannot change the slider.
   scoringEnabled?: boolean;
+  // When scoring is disabled, store the exact timestamp (server) to allow final buffered samples
+  // with t <= scoringEndedAt to be accepted by the backend.
+  scoringEndedAt?: admin.firestore.Timestamp | null;
   createdAt?: admin.firestore.Timestamp;
   updatedAt?: admin.firestore.Timestamp;
 }

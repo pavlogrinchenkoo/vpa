@@ -403,7 +403,8 @@ export async function postSamples(
 // --- Scores submit (judge) ---
 export type ScoreSubmitItem = { categoryId: string; score: number; comment?: string };
 export type ScoreSubmitRequest = {
-  items: ScoreSubmitItem[];
+  // Deprecated: numeric scores are computed from per-second samples
+  items?: ScoreSubmitItem[];
   comment?: string;
   audio?: { path: string; durationSec?: number; offsetMs?: number; mime?: string; size?: number };
 };

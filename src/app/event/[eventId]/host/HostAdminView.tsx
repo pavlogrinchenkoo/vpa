@@ -272,7 +272,7 @@ export default function HostAdminView(props: HostAdminViewProps) {
                     windowSec={120}
                     min={0}
                     max={100}
-                    smoothing={0.5}
+                    smoothing={0.0}
                     title="Judges timeline"
                   />
                   {/* Judge statuses under the chart (color-coded by category color) */}
