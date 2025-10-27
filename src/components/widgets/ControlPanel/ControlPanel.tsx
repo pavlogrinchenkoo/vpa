@@ -12,6 +12,7 @@ export type ControlPanelProps = {
   selectedId?: string; // externally selected performance id (e.g., from list click)
   onStart: (performanceId: string) => Promise<void> | void;
   onEnd: (performanceId: string) => Promise<void> | void;
+  onEndEvaluation?: (performanceId: string) => Promise<void> | void;
 };
 
 // Helper to choose the initial/current performance
@@ -35,10 +36,10 @@ function formatHMS(sec: number): string {
   return `${hh}:${mm}:${ss}`;
 }
 
-export default function ControlPanel({ eventDateIso, performances, selectedId, onStart, onEnd }: ControlPanelProps) {
+export default function ControlPanel({ eventDateIso, performances, selectedId, onStart, onEnd, onEndEvaluation }: ControlPanelProps) {
   const [now, setNow] = useState<number>(() => Date.now());
   // Optimistic overrides to reflect immediate UI after actions
-  const [optimistic, setOptimistic] = useState<Record<string, { status?: Performance["status"]; startedAt?: number; evaluatedAt?: number }>>({});
+  const [optimistic, setOptimistic] = useState<Record<string, { status?: Performance["status"]; startedAt?: number; evaluatedAt?: number; scoringEnabled?: boolean }>>({});
   // Build ordered list: In Progress -> Pending -> Evaluated (evaluatedAt desc)
   const ordered = useMemo(() => {
     const inProgress = performances.filter((p) => p.status === "In Progress");
@@ -54,7 +55,7 @@ export default function ControlPanel({ eventDateIso, performances, selectedId, o
   }, [performances]);
 
   const [index, setIndex] = useState<number>(() => pickCurrentIndex(ordered));
-  const [confirm, setConfirm] = useState<{ mode: "start" | "end"; open: boolean; loading: boolean }>({ mode: "start", open: false, loading: false });
+  const [confirm, setConfirm] = useState<{ mode: "start" | "end" | "endEval"; open: boolean; loading: boolean }>({ mode: "start", open: false, loading: false });
 
   // Keep selection in sync with incoming list
   useEffect(() => {
@@ -78,6 +79,9 @@ export default function ControlPanel({ eventDateIso, performances, selectedId, o
   const current = index >= 0 ? ordered[index] : undefined;
   const currentStatus: Performance["status"] | undefined = current
     ? (optimistic[current.id]?.status ?? current.status)
+    : undefined;
+  const currentScoringEnabled: boolean | undefined = current
+    ? (optimistic[current.id]?.scoringEnabled ?? current.scoringEnabled)
     : undefined;
 
   const countdown = useMemo(() => {
@@ -130,11 +134,15 @@ export default function ControlPanel({ eventDateIso, performances, selectedId, o
         const startedAt = Date.now();
         setOptimistic((prev) => ({ ...prev, [current.id]: { ...(prev[current.id] || {}), status: "In Progress", startedAt } }));
         await onStart(current.id);
-      } else {
+      } else if (confirm.mode === "end") {
         // Optimistically reflect Evaluated and compute duration
         const evaluatedAt = Date.now();
         setOptimistic((prev) => ({ ...prev, [current.id]: { ...(prev[current.id] || {}), status: "Evaluated", evaluatedAt } }));
         await onEnd(current.id);
+      } else if (confirm.mode === "endEval") {
+        // Optimistically turn off scoring while staying In Progress
+        setOptimistic((prev) => ({ ...prev, [current.id]: { ...(prev[current.id] || {}), scoringEnabled: false } }));
+        await onEndEvaluation?.(current.id);
       }
       setConfirm({ mode: "start", open: false, loading: false });
     } catch {
@@ -184,7 +192,12 @@ export default function ControlPanel({ eventDateIso, performances, selectedId, o
                 </>
               )}
               {currentStatus === "In Progress" && (
-                <Button variant="danger" onClick={() => setConfirm({ mode: "end", open: true, loading: false })}>Finish evaluation</Button>
+                <>
+                  {(currentScoringEnabled ?? true) && (
+                    <Button onClick={() => setConfirm({ mode: "endEval", open: true, loading: false })}>End performance evaluation</Button>
+                  )}
+                  <Button variant="danger" onClick={() => setConfirm({ mode: "end", open: true, loading: false })}>Exit performance</Button>
+                </>
               )}
               {currentStatus === "Evaluated" && (
                 <>
@@ -196,9 +209,21 @@ export default function ControlPanel({ eventDateIso, performances, selectedId, o
           </div>
           <ConfirmDialog
             open={confirm.open}
-            title={confirm.mode === "start" ? "Start evaluation?" : "Finish evaluation?"}
-            description={confirm.mode === "start" ? "Confirm starting evaluation for the current performance." : "Confirm finishing evaluation. Status will change to Evaluated."}
-            confirmText={confirm.mode === "start" ? "Start" : "Finish"}
+            title={
+              confirm.mode === "start"
+                ? "Start evaluation?"
+                : confirm.mode === "endEval"
+                  ? "End performance evaluation?"
+                  : "Exit performance?"
+            }
+            description={
+              confirm.mode === "start"
+                ? "Confirm starting evaluation for the current performance."
+                : confirm.mode === "endEval"
+                  ? "This will stop scoring (slider) for judges but keep audio comments recording."
+                  : "This will finish the performance entirely and mark it Evaluated."
+            }
+            confirmText={confirm.mode === "start" ? "Start" : confirm.mode === "endEval" ? "End evaluation" : "Exit"}
             onConfirm={confirmAction}
             onCancel={() => setConfirm((c) => ({ ...c, open: false }))}
             loading={confirm.loading}

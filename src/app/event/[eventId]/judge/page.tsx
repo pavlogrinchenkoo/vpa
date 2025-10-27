@@ -130,8 +130,10 @@ type ScoringViewProps = {
   onFinalScoreChange: (v: number) => void;
   onAudioPathChange: (path: string | null) => void;
   micStream?: MediaStream | null;
+  scoringEnabled?: boolean;
+  onExit?: () => void; // exit current performance (move to summary)
 };
-function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPathChange, micStream }: ScoringViewProps) {
+function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPathChange, micStream, scoringEnabled = true, onExit }: ScoringViewProps) {
   // Slider + timeline
   const [sliderValue, setSliderValue] = useState<number>(50);
   const [displayValue, setDisplayValue] = useState<number>(50);
@@ -152,7 +154,37 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
     };
   }, []);
 
+  // Exit prompt state
+  const [exitOpen, setExitOpen] = useState(false);
+  const avgScore = useMemo(() => {
+    if (!scorePoints || scorePoints.length === 0) return 50;
+    const s = scorePoints.reduce((acc, p) => acc + p.v, 0);
+    return Math.round(s / scorePoints.length);
+  }, [scorePoints]);
+  const [customScore, setCustomScore] = useState<string>("");
+  const applyExit = useCallback((val: number) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(val)));
+    onFinalScoreChange(clamped);
+    // Stop recording to finalize audio and trigger upload
+    try {
+      const mr = mediaRecRef.current;
+      if (mr && mr.state !== "inactive") {
+        try { mr.requestData(); } catch { /* ignore */ }
+        try { mr.stop(); } catch { /* ignore */ }
+      }
+    } finally {
+      setRecording(false);
+      if (recordTimerRef.current) {
+        window.clearInterval(recordTimerRef.current);
+        recordTimerRef.current = null;
+      }
+    }
+    setExitOpen(false);
+    onExit && onExit();
+  }, [onFinalScoreChange, onExit]);
+
   const sendSingleSample = useCallback(async () => {
+    if (!scoringEnabled) return; // disabled during commenting phase
     const now = Date.now();
     if (scoringStartRef.current === null) scoringStartRef.current = now;
     const tSec = Math.max(0, Math.floor((now - scoringStartRef.current) / 1000));
@@ -169,7 +201,7 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
     } catch {
       // ignore transient errors
     }
-  }, [eventId, perfId, sliderValue, onFinalScoreChange]);
+  }, [eventId, perfId, sliderValue, onFinalScoreChange, scoringEnabled]);
 
   const onSliderChange = useCallback((v: number) => {
     setSliderValue(v);
@@ -180,16 +212,21 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
   const audioChunksRef = useRef<Blob[]>([]);
   const [recording, setRecording] = useState(false);
   const recordTimerRef = useRef<number | null>(null);
-  // Cache a single MediaStream across the session to avoid repeated permission prompts
-  const micStreamRef = useRef<MediaStream | null>(null);
-  const [micReady, setMicReady] = useState<boolean>(false);
+  // Live level meter
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const vuRafRef = useRef<number | null>(null);
+  const [vu, setVu] = useState(0);
   const [muted, setMuted] = useState(false);
   const mutedRef = useRef(false);
   useEffect(() => { mutedRef.current = muted; }, [muted]);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [uploadedPath, setUploadedPath] = useState<string | null>(null);
+  const uploadedPathRef = useRef<string | null>(null);
+  useEffect(() => { uploadedPathRef.current = uploadedPath; }, [uploadedPath]);
   const [audioError, setAudioError] = useState<string | null>(null);
+  const uploadingRef = useRef<boolean>(false);
 
   // Post judge status: evaluating true on mount and when mute toggles; false on unmount
   const lastStatusRef = useRef<{ evaluating: boolean; micEnabled: boolean } | null>(null);
@@ -228,6 +265,12 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
   const uploadAudio = useCallback(async (blob: Blob) => {
     setUploadProgress(0);
     try {
+      if (uploadingRef.current) return; // prevent concurrent uploads
+      if (!blob || blob.size === 0) {
+        setAudioError("No audio captured (muted or empty session). Skipping upload.");
+        return;
+      }
+      uploadingRef.current = true;
       const { url, path } = await getAudioUploadUrl(eventId, perfId, blob.type || "audio/webm");
       await new Promise<void>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
@@ -251,20 +294,66 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
     } catch (e) {
       setAudioError(e instanceof Error ? e.message : "Audio upload failed");
     }
+    finally {
+      uploadingRef.current = false;
+    }
   }, [eventId, perfId, onAudioPathChange]);
 
   const startRecording = useCallback(async () => {
     setAudioError(null);
     try {
-      const shared = !!micStream;
-      const stream = micStream ?? await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          noiseSuppression: true,
-          echoCancellation: true,
-          autoGainControl: true,
-        } as MediaTrackConstraints,
-      });
+      // Choose a valid (live) stream: reuse shared if possible, otherwise request a new one
+      const hasLiveAudio = (st: MediaStream | null | undefined) => !!st && st.getAudioTracks().some((t) => t.readyState === "live");
+      let s: MediaStream | null = hasLiveAudio(micStream) ? micStream! : null;
+      let shared = !!s;
+      if (!s) {
+        s = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            channelCount: 1,
+            noiseSuppression: true,
+            echoCancellation: true,
+            autoGainControl: true,
+          } as MediaTrackConstraints,
+        });
+        shared = false;
+      }
+      // Ensure audio tracks are enabled
+      try { s.getAudioTracks().forEach((t) => (t.enabled = true)); } catch { /* ignore */ }
+      // Setup analyser for VU meter
+      try {
+        const AC: any = (window as any).AudioContext || (window as any).webkitAudioContext;
+        const ctx: AudioContext | null = audioCtxRef.current ?? (AC ? new AC() : null);
+        if (ctx) {
+          audioCtxRef.current = ctx;
+          const src = ctx.createMediaStreamSource(s);
+          const analyser = ctx.createAnalyser();
+          // Try to resume context if suspended (autoplay policies)
+          try { if ((ctx as any).state === "suspended") { await (ctx as any).resume(); } } catch { /* ignore */ }
+          analyser.fftSize = 2048;
+          analyser.smoothingTimeConstant = 0.85;
+          src.connect(analyser);
+          analyserRef.current = analyser;
+          const data = new Uint8Array(analyser.fftSize);
+          const tick = () => {
+            if (!analyserRef.current) return;
+            analyserRef.current.getByteTimeDomainData(data);
+            // Compute RMS amplitude for a more stable VU
+            let sum = 0;
+            for (let i = 0; i < data.length; i++) {
+              const v = (data[i] - 128) / 128;
+              sum += v * v;
+            }
+            const rms = Math.sqrt(sum / data.length);
+            const next = Math.max(0, Math.min(1, rms * 2));
+            setVu((prev) => prev * 0.8 + next * 0.2);
+            vuRafRef.current = window.requestAnimationFrame(tick);
+          };
+          if (vuRafRef.current) window.cancelAnimationFrame(vuRafRef.current);
+          vuRafRef.current = window.requestAnimationFrame(tick);
+        }
+      } catch {
+        // Ignore analyser errors
+      }
       // Prefer Safari-friendly AAC; then fall back to WebM/Opus
       const preferred: string[] = [
         "audio/mp4;codecs=aac",
@@ -273,23 +362,35 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
         "audio/webm",
       ];
       const mime = preferred.find((m) => (window as any).MediaRecorder?.isTypeSupported?.(m)) || "audio/webm";
-      const mr = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 96000 });
+      const mr = new MediaRecorder(s, { mimeType: mime, audioBitsPerSecond: 96000 });
       audioChunksRef.current = [];
       mr.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0 && !mutedRef.current) audioChunksRef.current.push(ev.data);
+        // Always collect chunks to avoid empty blobs on stop; mute affects VU/label only
+        if (ev.data && ev.data.size > 0) audioChunksRef.current.push(ev.data);
       };
       mr.onstop = () => {
         const blob = new Blob(audioChunksRef.current, { type: mime });
         const url = URL.createObjectURL(blob);
         setAudioUrl(url);
-        void uploadAudio(blob);
+        if (!uploadedPathRef.current) {
+          void uploadAudio(blob);
+        }
         // Only stop local tracks; keep shared stream alive across performances
         if (!shared) {
-          stream.getTracks().forEach((t) => t.stop());
+          s.getTracks().forEach((t) => t.stop());
         }
+        // Stop VU meter and close audio context
+        if (vuRafRef.current) {
+          window.cancelAnimationFrame(vuRafRef.current);
+          vuRafRef.current = null;
+        }
+        try { analyserRef.current = null; } catch {}
+        try { audioCtxRef.current?.close(); } catch {}
+        audioCtxRef.current = null;
+        setVu(0);
       };
-      // Larger timeslice reduces chunking overhead
-      mr.start(4000);
+      // Use shorter timeslice so we always get some dataavailable before stop
+      mr.start(1000);
       mediaRecRef.current = mr;
       setRecording(true);
       setRecordSec(0);
@@ -303,6 +404,7 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
   const stopRecordingInternal = useCallback(() => {
     const mr = mediaRecRef.current;
     if (mr && mr.state !== "inactive") {
+      try { mr.requestData(); } catch { /* ignore */ }
       try { mr.stop(); } catch { /* ignore */ }
     }
     setRecording(false);
@@ -315,11 +417,24 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
   // Start on mount; cleanup on unmount
   useEffect(() => {
     void startRecording();
+    // One-time user-interaction fallback to resume AudioContext if browser policy requires it
+    const resumeOnTap = async () => {
+      try {
+        const ctx = audioCtxRef.current;
+        if (ctx && (ctx as any).state === "suspended") {
+          await (ctx as any).resume();
+        }
+      } catch { /* ignore */ }
+    };
+    window.addEventListener('click', resumeOnTap, { capture: true, once: true } as any);
     return () => {
       try { stopRecordingInternal(); } catch { /* ignore */ }
       if (audioUrl) URL.revokeObjectURL(audioUrl);
+      try { window.removeEventListener('click', resumeOnTap as any, { capture: true } as any); } catch { /* ignore */ }
     };
-  }, [startRecording, stopRecordingInternal, audioUrl]);
+    // Intentionally run only on mount/unmount. ScoringView is re-mounted per mode/perf.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Host ping with cooldown
   const pingCooldownRef = useRef<number>(0);
@@ -357,6 +472,7 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
             onTouchEnd={() => { void sendSingleSample(); }}
             onKeyUp={() => { void sendSingleSample(); }}
             className={styles.slider}
+            disabled={!scoringEnabled}
           />
           <div className={styles.valueBox}>{sliderValue}</div>
         </div>
@@ -365,16 +481,25 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
         <div className={styles.audioSection}>
           <div className={styles.controlsRow}>
             <button
-              className={muted ? styles.btn : styles.btnDanger}
+              className={muted ? styles.btnDanger : styles.btn}
               onClick={() => setMuted((m) => !m)}
               disabled={!perfId}
-            >{muted ? "Unmute microphone" : "Mute microphone"}</button>
+            >{muted ? "MICROPHONE MUTED" : "MICROPHONE ON"}</button>
             <button className={styles.btn} onClick={onPingHost} disabled={!perfId}>Notify host</button>
             {recording && <span className={styles.recIndicator}>● REC</span>}
             {recording && (
               <span className={styles.timer}>
                 {Math.floor(recordSec / 60).toString().padStart(2, "0")}:{(recordSec % 60).toString().padStart(2, "0")}
               </span>
+            )}
+            <div className={styles.micStatus}>
+              <span className={`${styles.micLabel} ${muted ? styles.micLabelMuted : ""}`}>{muted ? "MICROPHONE MUTED" : "MICROPHONE ON"}</span>
+              <div className={styles.vu}>
+                <div className={`${styles.vuFill} ${muted ? styles.vuFillMuted : ""}`} style={{ width: `${muted ? 0 : Math.round(vu * 100)}%` }} />
+              </div>
+            </div>
+            {!scoringEnabled && (
+              <button className={styles.btnDanger} onClick={() => setExitOpen(true)} disabled={!perfId}>EXIT PERFORMANCE</button>
             )}
           </div>
           {uploadProgress > 0 && (
@@ -385,6 +510,34 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
           {uploadedPath && <div className={styles.audioStatus}>Uploaded: <code>{uploadedPath}</code></div>}
           {audioError && <div className={styles.error}>Audio error: {audioError}</div>}
         </div>
+
+        {/* Exit confirmation prompt for final score */}
+        {exitOpen && (
+          <div className={styles.overlay}>
+            <div className={styles.countdownBox} style={{ maxWidth: 420 }}>
+              <div className={styles.countdownLabel}>Confirm final score</div>
+              <div style={{ marginTop: 10, color: 'var(--text)' }}>
+                Based on the performance graphical information, your score is <strong>{avgScore}</strong>.
+              </div>
+              <div style={{ marginTop: 8, color: 'var(--muted)', fontSize: 13 }}>You may accept this score or enter your own.</div>
+              <div style={{ display: 'flex', gap: 8, marginTop: 12, alignItems: 'center' }}>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  placeholder="Manual score (0-100)"
+                  value={customScore}
+                  onChange={(e) => setCustomScore(e.target.value)}
+                  className={styles.valueBox}
+                  style={{ width: 160 }}
+                />
+                <button className={styles.btn} onClick={() => applyExit(avgScore)}>Use suggested</button>
+                <button className={styles.btnDanger} onClick={() => applyExit(customScore.trim() === '' ? avgScore : Number(customScore))}>Submit</button>
+                <button className={styles.btn} onClick={() => setExitOpen(false)}>Cancel</button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );
@@ -487,7 +640,7 @@ export default function JudgePage() {
     fallback: false
   });
 
-  type Mode = "waiting" | "countdown" | "scoring" | "summary";
+  type Mode = "waiting" | "countdown" | "scoring" | "commenting" | "summary";
   const [mode, setMode] = useState<Mode>("waiting");
   // Stable handler to switch from countdown to scoring
   const handleCountdownFinish = useCallback(() => setMode("scoring"), []);
@@ -533,7 +686,11 @@ export default function JudgePage() {
         if (typeof window !== "undefined") sessionStorage.setItem(storageKey, inProg.id);
       } catch {
       }
-      if (leftMs > 0) {
+      const scoringEnabled = (inProg as any).scoringEnabled !== false;
+      if (!scoringEnabled) {
+        setMode("commenting");
+        setCountdownMs(0);
+      } else if (leftMs > 0) {
         setMode("countdown");
         setCountdownMs(leftMs);
       } else {
@@ -738,8 +895,8 @@ export default function JudgePage() {
                                                                 onClick={onLeave}>Back</button></div>
         )}
 
-        {/* Early microphone permission prompt on the home screen */}
-        {!micReady && (
+        {/* Early microphone permission prompt on the home screen (only in waiting mode) */}
+        {!micReady && mode === "waiting" && (
           <div className={styles.notice} role="status" aria-live="polite">
             To avoid delay at the start, please enable microphone access now. <button className={styles.linkBtn} onClick={prewarmMic}>Enable microphone</button>
           </div>
@@ -766,6 +923,21 @@ export default function JudgePage() {
             onFinalScoreChange={setLastScore}
             onAudioPathChange={setLastAudioPath}
             micStream={micStreamRef.current}
+            scoringEnabled={true}
+          />
+        )}
+
+        {mode === "commenting" && activePerf && (
+          <ScoringView
+            key={`${mode}:${activePerfId || '-'}`}
+            eventId={eventId}
+            perfId={activePerf.id}
+            perfName={activePerf.name || 'Active performance'}
+            onFinalScoreChange={setLastScore}
+            onAudioPathChange={setLastAudioPath}
+            micStream={micStreamRef.current}
+            scoringEnabled={false}
+            onExit={() => setMode('summary')}
           />
         )}
 

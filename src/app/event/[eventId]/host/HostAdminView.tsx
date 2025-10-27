@@ -35,6 +35,7 @@ export type HostAdminViewProps = {
   onSelectPerformance?: (id: string) => void;
   onStartPerformance: (id: string) => Promise<void> | void;
   onEndPerformance: (id: string) => Promise<void> | void;
+  onEndEvaluation: (id: string) => Promise<void> | void;
   onToggleRelease: (id: string, next: boolean) => Promise<void> | void;
   onOpenResults: (id: string) => void;
   onCloseResults: () => void;
@@ -64,6 +65,7 @@ export default function HostAdminView(props: HostAdminViewProps) {
     onSelectPerformance,
     onStartPerformance,
     onEndPerformance,
+    onEndEvaluation,
     onToggleRelease,
     onOpenResults,
     onCloseResults,
@@ -296,6 +298,7 @@ export default function HostAdminView(props: HostAdminViewProps) {
                 selectedId={selectedPerfId}
                 onStart={onStartPerformance}
                 onEnd={onEndPerformance}
+                onEndEvaluation={onEndEvaluation}
               />
             </div>
           </section>

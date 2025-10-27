@@ -505,6 +505,7 @@ export class EventController {
               startedAt: p.startedAt ?? null,
               evaluatedAt: p.evaluatedAt ?? null,
               released: !!p.released,
+              scoringEnabled: (p as any)?.scoringEnabled,
               createdAt: p.createdAt,
               updatedAt: p.updatedAt,
               categoryId: (p as any)?.categoryId ?? null,
@@ -518,6 +519,7 @@ export class EventController {
             status: p.status,
             scheduledAt: ((p as any)?.scheduledAt as admin.firestore.Timestamp | undefined)?.toDate?.()?.toISOString?.() ?? null,
             startedAt: p.startedAt ?? null,
+            scoringEnabled: (p as any)?.scoringEnabled,
           };
         }),
       };
@@ -625,6 +627,7 @@ export class EventController {
                 startedAt: p.startedAt ?? null,
                 evaluatedAt: p.evaluatedAt ?? null,
                 released: !!p.released,
+                scoringEnabled: (p as any)?.scoringEnabled,
                 createdAt: p.createdAt,
                 updatedAt: p.updatedAt,
                 categoryId: (p as any)?.categoryId ?? null,
@@ -642,6 +645,7 @@ export class EventController {
                 status: p.status,
                 scheduledAt: ((p as any)?.scheduledAt as admin.firestore.Timestamp | undefined)?.toDate?.()?.toISOString?.() ?? null,
                 startedAt: p.startedAt ?? null,
+                scoringEnabled: (p as any)?.scoringEnabled,
                 serverNow: now,
               },
             });

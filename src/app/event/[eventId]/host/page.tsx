@@ -11,6 +11,7 @@ import {
   type Performance,
   startPerformance,
   endPerformance,
+  endEvaluation,
   releasePerformance,
   unreleasePerformance,
   listCategories,
@@ -306,6 +307,15 @@ export default function HostAdminPage() {
     }
   }
 
+  async function handleEndEvaluation(id: string) {
+    try {
+      await endEvaluation(eventId, id);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Failed to end performance evaluation";
+      toast.error(msg);
+    }
+  }
+
   async function handleToggleRelease(id: string, next: boolean) {
     try {
       if (next) await releasePerformance(eventId, id);
@@ -345,6 +355,7 @@ export default function HostAdminPage() {
         onSelectPerformance={(id) => setSelectedPerfId(id)}
         onStartPerformance={handleStart}
         onEndPerformance={handleEnd}
+        onEndEvaluation={handleEndEvaluation}
         onToggleRelease={handleToggleRelease}
         onOpenResults={(id) => router.push(`/events/${encodeURIComponent(eventId)}/admin/results?performanceId=${encodeURIComponent(id)}`)}
         onCloseResults={() => setResultsPerfId(null)}

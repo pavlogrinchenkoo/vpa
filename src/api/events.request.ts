@@ -107,6 +107,9 @@ export type Performance = {
   released?: boolean;
   classification?: string | null;
   location?: string | null;
+  // When status is In Progress, whether scoring (graph samples) is enabled.
+  // If false, judges can continue recording audio comments but cannot change the slider.
+  scoringEnabled?: boolean;
 };
 
 export type AddPerformanceRequest = {
@@ -193,6 +196,9 @@ export async function getEvent(eventId: string): Promise<EventDetails> {
     const status: Performance["status"] = rawStatus === "In Progress"
       ? "In Progress"
       : (rawStatus === "Evaluated" ? "Evaluated" : "Pending");
+    const scoringEnabled: boolean | undefined = typeof (rp as any).scoringEnabled === "boolean"
+      ? Boolean((rp as any).scoringEnabled)
+      : (status === "In Progress" ? true : undefined);
     const toIso = (v: unknown): string | null => {
       if (typeof v === "string") return v;
       if (v && typeof v === "object" && ("_seconds" in (v as any) || "seconds" in (v as any))) {
@@ -213,6 +219,7 @@ export async function getEvent(eventId: string): Promise<EventDetails> {
       released: typeof rp.released === "boolean" ? rp.released : undefined,
       classification: typeof rp.classification === "string" ? (rp.classification as string) : (rp.classification === null ? null : undefined),
       location: typeof rp.location === "string" ? (rp.location as string) : (rp.location === null ? null : undefined),
+      scoringEnabled,
     } as Performance;
   }) : [];
 
@@ -352,6 +359,13 @@ export async function endPerformance(eventId: string, performanceId: string) {
   return request.post<Performance, undefined>(`/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/end`);
 }
 
+// Host action: end scoring but keep audio commenting (does not change status)
+export async function endEvaluation(eventId: string, performanceId: string) {
+  return request.post<Performance, undefined>(
+    `/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/end-evaluation`
+  );
+}
+
 export async function releasePerformance(eventId: string, performanceId: string) {
   return request.post<Performance, undefined>(`/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/release`);
 }
@@ -408,15 +422,40 @@ export async function submitPerformanceScores(
 // --- Audio via backend (signed URL) ---
 export type AudioUploadUrlResponse = { url: string; path: string; expiresIn: number };
 
+// In-flight dedupe for upload-url by (eventId, performanceId)
+const audioUrlInflight = new Map<string, Promise<AudioUploadUrlResponse>>();
+
 export async function getAudioUploadUrl(
   eventId: string,
   performanceId: string,
   mime: string = "audio/webm"
 ): Promise<AudioUploadUrlResponse> {
-  return request.post<AudioUploadUrlResponse, { mime: string }>(
-    `/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/audio/upload-url`,
-    { mime }
-  );
+  const key = `${eventId}:${performanceId}:${mime}`;
+  const existing = audioUrlInflight.get(key);
+  if (existing) return existing;
+
+  const p = (async () => {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 15000); // 15s safety timeout
+    try {
+      return await request.post<AudioUploadUrlResponse, { mime: string }>(
+        `/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/audio/upload-url`,
+        { mime },
+        { signal: ctrl.signal }
+      );
+    } catch (e) {
+      if (e instanceof Error && (e.name === "AbortError" || /aborted/i.test(e.message))) {
+        throw new Error("Audio upload URL request timed out. Please retry.");
+      }
+      throw e;
+    } finally {
+      clearTimeout(t);
+      audioUrlInflight.delete(key);
+    }
+  })();
+
+  audioUrlInflight.set(key, p);
+  return p;
 }
 
 export async function deleteAudio(

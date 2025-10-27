@@ -57,6 +57,9 @@ export interface Performance {
   classification?: string | null;
   // Optional location display (shown in leaderboard rows)
   location?: string | null;
+  // When status is In Progress, whether scoring (graph samples) is enabled.
+  // If false, judges can continue recording audio comments but cannot change the slider.
+  scoringEnabled?: boolean;
   createdAt?: admin.firestore.Timestamp;
   updatedAt?: admin.firestore.Timestamp;
 }

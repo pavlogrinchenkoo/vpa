@@ -60,6 +60,10 @@ export class SamplesController {
       const perf = await this.perfModel.get(eventId, performanceId);
       if (!perf) throw new AppError("Performance not found", 404, "PERFORMANCE_NOT_FOUND");
       assertStatus(perf, ["In Progress"]);
+      // If scoring is disabled, reject samples (commenting-only phase)
+      if ((perf as any)?.scoringEnabled === false) {
+        throw new AppError("Scoring has ended for this performance", 409, "SCORING_ENDED");
+      }
 
       // Persist chunk under samples/{judgeUid}/chunks
       const col = samplesJudgeCol(eventId, performanceId, uid);

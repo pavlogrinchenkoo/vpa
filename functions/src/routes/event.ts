@@ -652,10 +652,50 @@ router.post("/:eventId/performances/:performanceId/start", authenticateBearer, p
 
 /**
  * @swagger
+ * /events/{eventId}/performances/{performanceId}/end-evaluation:
+ *   post:
+ *     summary: End performance evaluation (stop scoring; keep audio commenting)
+ *     description: Host-only. Sets scoringEnabled=false while keeping status "In Progress" so judges can continue audio comments.
+ *     tags: [Events, Performances]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Performance evaluation ended (scoring disabled)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Performance'
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Host only
+ *       404:
+ *         description: Performance not found
+ *       409:
+ *         description: Invalid status
+ *       500:
+ *         description: Internal server error
+ */
+router.post("/:eventId/performances/:performanceId/end-evaluation", authenticateBearer, performanceController.endEvaluation);
+
+/**
+ * @swagger
  * /events/{eventId}/performances/{performanceId}/end:
  *   post:
- *     summary: End evaluation (In Progress -> Evaluated)
- *     description: Host-only. Sets evaluatedAt.
+ *     summary: Exit performance (finalize evaluation)
+ *     description: Host-only. Sets status=Evaluated, evaluatedAt, and triggers results recompute. Optional `?force=true` bypasses missing scores check.
  *     tags: [Events, Performances]
  *     security:
  *       - bearerAuth: []

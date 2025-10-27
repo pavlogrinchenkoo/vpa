@@ -57,6 +57,30 @@ export class PerformanceController {
     )
   );
 
+  // POST /events/:eventId/performances/:performanceId/end-evaluation — host-only
+  // Stops scoring (slider) while keeping the performance In Progress for audio commenting.
+  endEvaluation = withErrorHandling(
+    async (req: Request, res: Response): Promise<void> => {
+      const {eventId, performanceId} = req.params as {eventId: string; performanceId: string};
+      if (!req.user?.uid) throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
+      await assertHost(eventId, req.user.uid);
+
+      const perf = await this.model.get(eventId, performanceId);
+      if (!perf) throw new AppError("Performance not found", 404, "PERFORMANCE_NOT_FOUND");
+      assertStatus(perf, ["In Progress"]);
+
+      const updated = await this.model.update(eventId, performanceId, { scoringEnabled: false });
+      if (!updated) throw new AppError("Failed to end performance evaluation", 500, "END_EVALUATION_ERROR");
+      res.status(200).json(updated);
+    },
+    createValidationOptions(
+      undefined,
+      "PerformanceController.endEvaluation",
+      "Failed to end performance evaluation",
+      "END_EVALUATION_ERROR"
+    )
+  );
+
   add = withErrorHandling(
     async (req: Request, res: Response): Promise<void> => {
       const {eventId} = req.params as {eventId: string};
@@ -183,6 +207,7 @@ export class PerformanceController {
       const updated = await this.model.update(eventId, performanceId, {
         status: "In Progress",
         startedAt: serverTimestamp() as unknown as Performance["startedAt"],
+        scoringEnabled: true, // enable scoring at start
       });
       if (!updated) throw new AppError("Failed to start performance", 500, "START_PERFORMANCE_ERROR");
       res.status(200).json(updated);
