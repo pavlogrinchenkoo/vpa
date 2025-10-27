@@ -129,8 +129,9 @@ type ScoringViewProps = {
   perfName: string;
   onFinalScoreChange: (v: number) => void;
   onAudioPathChange: (path: string | null) => void;
+  micStream?: MediaStream | null;
 };
-function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPathChange }: ScoringViewProps) {
+function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPathChange, micStream }: ScoringViewProps) {
   // Slider + timeline
   const [sliderValue, setSliderValue] = useState<number>(50);
   const [displayValue, setDisplayValue] = useState<number>(50);
@@ -179,6 +180,9 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
   const audioChunksRef = useRef<Blob[]>([]);
   const [recording, setRecording] = useState(false);
   const recordTimerRef = useRef<number | null>(null);
+  // Cache a single MediaStream across the session to avoid repeated permission prompts
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const [micReady, setMicReady] = useState<boolean>(false);
   const [muted, setMuted] = useState(false);
   const mutedRef = useRef(false);
   useEffect(() => { mutedRef.current = muted; }, [muted]);
@@ -252,7 +256,8 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
   const startRecording = useCallback(async () => {
     setAudioError(null);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      const shared = !!micStream;
+      const stream = micStream ?? await navigator.mediaDevices.getUserMedia({
         audio: {
           channelCount: 1,
           noiseSuppression: true,
@@ -278,7 +283,10 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
         const url = URL.createObjectURL(blob);
         setAudioUrl(url);
         void uploadAudio(blob);
-        stream.getTracks().forEach((t) => t.stop());
+        // Only stop local tracks; keep shared stream alive across performances
+        if (!shared) {
+          stream.getTracks().forEach((t) => t.stop());
+        }
       };
       // Larger timeslice reduces chunking overhead
       mr.start(4000);
@@ -407,6 +415,66 @@ export default function JudgePage() {
   const router = useRouter();
   const storageKey = useMemo(() => `judge:lastPerf:${eventId}`, [eventId]);
   const [me, setMe] = useState<UserProfile | null>(null);
+  // Microphone pre-permission state
+  const [micReady, setMicReady] = useState<boolean>(false);
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const prewarmMic = useCallback(async () => {
+    try {
+      if (micStreamRef.current) { setMicReady(true); return; }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          noiseSuppression: true,
+          echoCancellation: true,
+          autoGainControl: true,
+        } as MediaTrackConstraints,
+      });
+      micStreamRef.current = stream;
+      setMicReady(true);
+    } catch (e) {
+      setMicReady(false);
+    }
+  }, []);
+
+  // Cleanup shared stream on unmount
+  useEffect(() => {
+    return () => {
+      try { micStreamRef.current?.getTracks().forEach((t) => t.stop()); } catch {}
+      micStreamRef.current = null;
+    };
+  }, []);
+
+  // Check Permissions API on mount; if granted, hide banner and quietly prewarm
+  useEffect(() => {
+    let perm: any = null;
+    let mounted = true;
+    const run = async () => {
+      try {
+        const nav: any = navigator as any;
+        if (!nav?.permissions?.query) return;
+        perm = await nav.permissions.query({ name: 'microphone' as any });
+        const handle = () => {
+          if (!mounted) return;
+          if (perm.state === 'granted') {
+            setMicReady(true);
+            // Try to prewarm silently to save time; ignore errors (Safari may require a gesture)
+            prewarmMic().catch(() => void 0);
+          }
+        };
+        handle();
+        perm.onchange = handle;
+      } catch {
+        // Ignore unsupported browsers
+      }
+    };
+    void run();
+    return () => {
+      mounted = false;
+      if (perm) {
+        try { perm.onchange = null; } catch {}
+      }
+    };
+  }, [prewarmMic]);
 
   type BaseEvent = Pick<EventDetails, "id" | "title" | "date" | "public">;
   type VmState = { event: BaseEvent | null; categories: Category[]; performances: Performance[] };
@@ -670,6 +738,13 @@ export default function JudgePage() {
                                                                 onClick={onLeave}>Back</button></div>
         )}
 
+        {/* Early microphone permission prompt on the home screen */}
+        {!micReady && (
+          <div className={styles.notice} role="status" aria-live="polite">
+            To avoid delay at the start, please enable microphone access now. <button className={styles.linkBtn} onClick={prewarmMic}>Enable microphone</button>
+          </div>
+        )}
+
         {mode === "waiting" && (
           <WaitingView key={`${mode}:${activePerfId || '-'}`} performances={sortedPerformances} />
         )}
@@ -690,6 +765,7 @@ export default function JudgePage() {
             perfName={activePerf.name || 'Active performance'}
             onFinalScoreChange={setLastScore}
             onAudioPathChange={setLastAudioPath}
+            micStream={micStreamRef.current}
           />
         )}
 
