@@ -4,6 +4,7 @@ import {useEffect, useReducer, useState} from "react";
 import {useParams, useRouter} from "next/navigation";
 import Protected from "@/components/Protected";
 import HostAdminView from "./HostAdminView";
+import { DEFAULT_COLOR } from "@/lib/colorPalette";
 import {
   getEvent,
   type EventDetails,
@@ -180,7 +181,7 @@ export default function HostAdminPage() {
         const cats: Category[] = (d.categories ?? []).map((c) => ({
           id: c.id,
           name: c.name,
-          color: c.color || "#2563eb",
+          color: c.color || DEFAULT_COLOR,
           weight: typeof c.weight === "number" ? c.weight : 0,
           judgeId: c.judgeId ?? undefined,
           // Try to extract judge email if provided by REST (either explicit or via judge object)
@@ -243,7 +244,7 @@ export default function HostAdminPage() {
         const cats: Category[] = (catsRaw ?? []).map((c) => ({
           id: c.id,
           name: c.name,
-          color: c.color || "#2563eb",
+          color: c.color || DEFAULT_COLOR,
           weight: typeof c.weight === "number" ? c.weight : 0,
           judgeId: c.judgeId ?? undefined,
           judgeEmail: c.judgeEmail ?? null,
@@ -289,9 +290,9 @@ export default function HostAdminPage() {
   }
 
 
-  async function handleStart(id: string) {
+  async function handleStart(id: string, opts?: { delayMs?: number }) {
     try {
-      await startPerformance(eventId, id);
+      await startPerformance(eventId, id, opts);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Failed to start evaluation";
       toast.error(msg);

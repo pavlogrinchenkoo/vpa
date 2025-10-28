@@ -9,6 +9,8 @@ import Button from "@/components/ui/Button";
 import { resetPerformancePassword } from "@/api/events.request";
 import Loader from "@/components/widgets/Loader/Loader";
 import Select from "@/components/ui/Select/Select";
+import ColorPalettePicker from "@/components/ui/ColorPalettePicker/ColorPalettePicker";
+import ColorDot from "@/components/ui/ColorDot/ColorDot";
 import classNames from "classnames";
 import { useToast } from "@/components/toast/ToastProvider";
 
@@ -232,7 +234,7 @@ export default function EventSetupView(props: EventSetupViewProps) {
                       <div className={styles.listColSmall}>{b.key}</div>
                       <div className={styles.listColSmall}>{b.order}</div>
                       <div className={styles.listColSmall}>
-                        <span className={styles.colorDot} style={{background: b.color || '#94a3b8'}}/> {b.color || '—'}
+                        <ColorDot color={b.color || undefined} />
                       </div>
                       <div className={styles.listColSmall}>
                         <input type="radio" name="tieBreak" checked={props.tieBreakBlockId === b.id}
@@ -262,9 +264,11 @@ export default function EventSetupView(props: EventSetupViewProps) {
                   </div>
                   <div className={styles.field}>
                     <label className={styles.label} htmlFor="blockColor">Color</label>
-                    <input id="blockColor" className={styles.input} value={props.blockColor || ''}
-                           onChange={(e) => props.onBlockColor && props.onBlockColor(e.target.value)}
-                           placeholder="#2563eb"/>
+                    <ColorPalettePicker
+                      id="blockColor"
+                      value={props.blockColor || ''}
+                      onChange={(hex) => props.onBlockColor && props.onBlockColor(hex)}
+                    />
                   </div>
                 </div>
                 <div className={styles.actions}>
@@ -313,7 +317,7 @@ export default function EventSetupView(props: EventSetupViewProps) {
                     <div className={classNames(styles.listRow, styles.cats)} key={c.id}>
                       <div className={styles.listColName}>{c.name}</div>
                       <div className={styles.listColSmall}>
-                        <span className={styles.colorDot} style={{background: c.color || '#94a3b8'}}/> {c.color || '—'}
+                        <ColorDot color={c.color || undefined} />
                       </div>
                       <div className={styles.listColSmall}>{typeof c.weight === 'number' ? Math.round(c.weight * 100) + '%' : '—'}</div>
                       <div className={styles.listColJudge}>{(c as any).judgeEmail || '—'}</div>
@@ -336,8 +340,11 @@ export default function EventSetupView(props: EventSetupViewProps) {
                   </div>
                   <div className={styles.field}>
                     <label className={styles.label} htmlFor="catColor">Color</label>
-                    <input id="catColor" className={styles.input} value={props.catColor}
-                           onChange={(e) => props.onCatColor(e.target.value)} placeholder="#2563eb" />
+                    <ColorPalettePicker
+                      id="catColor"
+                      value={props.catColor}
+                      onChange={(hex) => props.onCatColor(hex)}
+                    />
                   </div>
                   <div className={styles.field}>
                     <label className={styles.label} htmlFor="catWeight">Weight (%)</label>

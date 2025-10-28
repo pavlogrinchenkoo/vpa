@@ -10,7 +10,7 @@ export type ControlPanelProps = {
   eventDateIso: string;
   performances: Performance[];
   selectedId?: string; // externally selected performance id (e.g., from list click)
-  onStart: (performanceId: string) => Promise<void> | void;
+  onStart: (performanceId: string, opts?: { delayMs?: number }) => Promise<void> | void;
   onEnd: (performanceId: string) => Promise<void> | void;
   onEndEvaluation?: (performanceId: string) => Promise<void> | void;
 };
@@ -38,6 +38,8 @@ function formatHMS(sec: number): string {
 
 export default function ControlPanel({ eventDateIso, performances, selectedId, onStart, onEnd, onEndEvaluation }: ControlPanelProps) {
   const [now, setNow] = useState<number>(() => Date.now());
+  // Default arming delay for start (ms). Judges will see a countdown to startedAt.
+  const DEFAULT_DELAY_MS = 3000;
   // Optimistic overrides to reflect immediate UI after actions
   const [optimistic, setOptimistic] = useState<Record<string, { status?: Performance["status"]; startedAt?: number; evaluatedAt?: number; scoringEnabled?: boolean }>>({});
   // Build ordered list: In Progress -> Pending -> Evaluated (evaluatedAt desc)
@@ -131,9 +133,9 @@ export default function ControlPanel({ eventDateIso, performances, selectedId, o
     try {
       if (confirm.mode === "start") {
         // Optimistically reflect In Progress with local startedAt
-        const startedAt = Date.now();
+        const startedAt = Date.now() + DEFAULT_DELAY_MS;
         setOptimistic((prev) => ({ ...prev, [current.id]: { ...(prev[current.id] || {}), status: "In Progress", startedAt } }));
-        await onStart(current.id);
+        await onStart(current.id, { delayMs: DEFAULT_DELAY_MS });
       } else if (confirm.mode === "end") {
         // Optimistically reflect Evaluated and compute duration
         const evaluatedAt = Date.now();

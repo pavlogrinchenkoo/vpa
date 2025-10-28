@@ -177,7 +177,7 @@ export async function getEvent(eventId: string): Promise<EventDetails> {
     return {
       id: String(rc.id),
       name: String(rc.name ?? ""),
-      color: String(rc.color ?? "#2563eb"),
+      color: String(rc.color ?? DEFAULT_COLOR),
       weight: typeof rc.weight === "number" ? rc.weight : 0,
       judgeId: typeof rc.judgeId === "string" ? rc.judgeId : (rc.judgeId ?? null),
       judge: judge && typeof judge.uid === "string" && typeof judge.email === "string"
@@ -351,8 +351,13 @@ export async function requestSseToken(eventId: string): Promise<SseTokenResponse
 }
 
 // Performance control
-export async function startPerformance(eventId: string, performanceId: string) {
-  return request.post<Performance, undefined>(`/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/start`);
+export async function startPerformance(eventId: string, performanceId: string, opts?: { delayMs?: number }) {
+  const params = typeof opts?.delayMs === "number" && isFinite(opts.delayMs) ? { delayMs: Math.max(0, Math.floor(opts.delayMs)) } : undefined;
+  return request.post<Performance, undefined>(
+    `/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/start`,
+    undefined,
+    params ? { params } : undefined
+  );
 }
 
 export async function endPerformance(eventId: string, performanceId: string) {

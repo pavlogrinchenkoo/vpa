@@ -1,6 +1,7 @@
 import React from "react";
 import styles from "./CategoriesList.module.scss";
 import type { Category } from "@/api/events.request";
+import ColorDot from "@/components/ui/ColorDot/ColorDot";
 
 type Props = {
   items: Category[];
@@ -25,8 +26,7 @@ export default function CategoriesList({ items }: Props) {
               <td>{c.name}</td>
               <td>{Math.round((c.weight ?? 0) * 100)}%</td>
               <td>
-                <span className={styles.color} style={{ background: c.color }} />
-                <span>{c.color}</span>
+                <ColorDot color={c.color} />
               </td>
               <td className={styles.muted}>{c.judgeEmail ?? c.judgeId ?? "—"}</td>
             </tr>

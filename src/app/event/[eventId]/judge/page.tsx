@@ -132,8 +132,10 @@ type ScoringViewProps = {
   micStream?: MediaStream | null;
   scoringEnabled?: boolean;
   onExit?: () => void; // exit current performance (move to summary)
+  // Clock skew (serverNow - clientNow) to align sample timestamps to server time
+  clockSkewMs?: number;
 };
-function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPathChange, micStream, scoringEnabled = true, onExit }: ScoringViewProps) {
+function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPathChange, micStream, scoringEnabled = true, onExit, clockSkewMs = 0 }: ScoringViewProps) {
   // Slider + timeline
   const [sliderValue, setSliderValue] = useState<number>(50);
   const [displayValue, setDisplayValue] = useState<number>(50);
@@ -156,13 +158,14 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
     setSliderValue(50);
     setDisplayValue(50);
     setScorePoints([]);
-    scoringStartRef.current = Date.now();
+    // Align visual timeline start to server time to match host timeline
+    scoringStartRef.current = Date.now() + (Number.isFinite(clockSkewMs) ? clockSkewMs : 0);
     setRecordSec(0);
     return () => {
       scoringStartRef.current = null;
       setScorePoints([]);
     };
-  }, []);
+  }, [clockSkewMs]);
 
   // Load saved samples from LocalStorage (to survive reloads) and initialize avgAll
   useEffect(() => {
@@ -273,7 +276,8 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
 
   const tickAndQueueSample = useCallback(() => {
     if (!scoringEnabled) return;
-    const now = Date.now();
+    // Use server-aligned time for absolute sample timestamps
+    const now = Date.now() + (Number.isFinite(clockSkewMs) ? clockSkewMs : 0);
     const sec = Math.floor(now / 1000);
     if (sec === lastSampleSecRef.current) return; // only one sample per second
     lastSampleSecRef.current = sec;
@@ -295,7 +299,7 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
     saveLocal();
     saveSimpleValues();
     void maybeSendPending();
-  }, [scoringEnabled, sliderValue, onFinalScoreChange, saveLocal, saveSimpleValues, maybeSendPending]);
+  }, [scoringEnabled, sliderValue, onFinalScoreChange, saveLocal, saveSimpleValues, maybeSendPending, clockSkewMs]);
 
   // Log computed average when scoring is turned off (end evaluation)
   const prevScoringRef = useRef<boolean>(scoringEnabled);
@@ -837,7 +841,8 @@ export default function JudgePage() {
     if (inProg) {
       const startedAtMs = toMillis((inProg as Performance).startedAt);
       const nowSkewed = Date.now() + skewRef.current;
-      const leftMs = startedAtMs ? startedAtMs + 5000 - nowSkewed : 0;
+      // Countdown strictly to startedAt (no artificial delay)
+      const leftMs = startedAtMs ? Math.max(0, startedAtMs - nowSkewed) : 0;
       setActivePerfId(inProg.id);
       lastScoredPerfIdRef.current = inProg.id;
       try {
@@ -1058,6 +1063,7 @@ export default function JudgePage() {
             onAudioPathChange={setLastAudioPath}
             micStream={micStreamRef.current}
             scoringEnabled={true}
+            clockSkewMs={skewRef.current}
           />
         )}
 
@@ -1071,6 +1077,7 @@ export default function JudgePage() {
             onAudioPathChange={setLastAudioPath}
             micStream={micStreamRef.current}
             scoringEnabled={false}
+            clockSkewMs={skewRef.current}
             onExit={() => setMode('summary')}
           />
         )}

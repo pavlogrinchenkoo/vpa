@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { DEFAULT_COLOR } from "@/lib/colorPalette";
 import { useParams, useRouter } from "next/navigation";
 import styles from "./page.module.scss";
 import {
@@ -265,7 +266,7 @@ export default function ResultsPackagePage() {
       const j = timeline.judges.find((x) => x.judgeId === id)!;
       return {
         label: j.judgeDisplayName || id,
-        color: j.color || "#2563eb",
+        color: j.color || DEFAULT_COLOR,
         points: (j.samples || []).map((s) => ({ t: (s.t || 0) / 1000, v: s.v })),
         visible: true,
       };

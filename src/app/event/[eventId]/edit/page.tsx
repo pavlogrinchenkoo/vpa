@@ -20,6 +20,7 @@ import {
   updateBlock,
   deleteBlock,
 } from "@/api/events.request";
+import { DEFAULT_COLOR } from "@/lib/colorPalette";
 import { comparePerformancesByScheduledAt, formatScheduledHHMM } from "@/lib/scheduledAt";
 
 export default function EditEventPage() {
@@ -45,7 +46,7 @@ export default function EditEventPage() {
   const [catError, setCatError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [catName, setCatName] = useState("");
-  const [catColor, setCatColor] = useState("#2563eb");
+  const [catColor, setCatColor] = useState(DEFAULT_COLOR);
   const [catWeightPct, setCatWeightPct] = useState<string>("20");
   const [catJudgeEmail, setCatJudgeEmail] = useState<string>("");
   const [catBlockId, setCatBlockId] = useState<string>("");
@@ -105,7 +106,7 @@ export default function EditEventPage() {
         const cats = (ev.categories || []).map((c: Category) => ({
           id: String(c.id),
           name: String(c.name ?? ""),
-          color: String(c.color ?? "#2563eb"),
+          color: String(c.color ?? DEFAULT_COLOR),
           weight: typeof c.weight === "number" ? c.weight : 0,
           judgeId: typeof c.judgeId === "string" ? c.judgeId : (c.judgeId ?? null),
           judgeEmail: typeof c.judgeEmail === "string" ? c.judgeEmail : (c.judge && c.judge.email ? String(c.judge.email) : null),
@@ -204,7 +205,7 @@ export default function EditEventPage() {
   const onEditCategory = (c: Category) => {
     setEditingId(c.id);
     setCatName(c.name || "");
-    setCatColor(c.color || "#2563eb");
+    setCatColor(c.color || DEFAULT_COLOR);
     setCatWeightPct(String(Math.round((c.weight || 0) * 100)));
     setCatJudgeEmail(judgeEmailByCategory[c.id] ?? (c as Category).judgeEmail ?? "");
     setCatBlockId(c.blockId ? String(c.blockId) : "");
@@ -251,7 +252,7 @@ export default function EditEventPage() {
       });
       setEditingId(null);
       setCatName("");
-      setCatColor("#2563eb");
+      setCatColor(DEFAULT_COLOR);
       setCatWeightPct("20");
       setCatJudgeEmail("");
       setCatBlockId("");
@@ -267,7 +268,7 @@ export default function EditEventPage() {
   const onCancelCategoryEdit = () => {
     setEditingId(null);
     setCatName("");
-    setCatColor("#2563eb");
+    setCatColor(DEFAULT_COLOR);
     setCatWeightPct("20");
     setCatJudgeEmail("");
     setCatBlockId("");
@@ -480,12 +481,13 @@ export default function EditEventPage() {
             return s || 'block';
           })();
           const ord = blockOrder.trim() === '' ? undefined : Number(blockOrder);
+          if (!blockColor || !blockColor.trim()) throw new Error('Select block color');
           if (typeof ord !== 'undefined' && (!Number.isFinite(ord) || ord < 0)) throw new Error('Order must be a non-negative number');
           if (blockEditingId) {
-            const b = await updateBlock(eventId, { blockId: blockEditingId, name: blockName.trim(), key: generatedKey, order: ord, color: blockColor || null });
+            const b = await updateBlock(eventId, { blockId: blockEditingId, name: blockName.trim(), key: generatedKey, order: ord, color: blockColor.trim() });
             setBlocks(prev => prev.map(x => x.id === b.id ? b : x));
           } else {
-            const b = await createBlock(eventId, { name: blockName.trim(), key: generatedKey, order: ord, color: blockColor || null });
+            const b = await createBlock(eventId, { name: blockName.trim(), key: generatedKey, order: ord, color: blockColor.trim() });
             setBlocks(prev => [...prev, b].sort((a, c) => (a.order - c.order)));
           }
           setBlockEditingId(null);

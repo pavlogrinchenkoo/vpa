@@ -4,16 +4,19 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="e8661e51-9ffd-4eea-a26c-d7edf300e46c" name="Changes" comment="[EVENTS] Added scoringEnabled toggle and finalized end evaluation functionality.">
+    <list default="true" id="e8661e51-9ffd-4eea-a26c-d7edf300e46c" name="Changes" comment="[EVENTS] Replaced score-based evaluation with sample-based aggregation and updated judge workflows.">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/functions/src/controllers/performance.controller.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/controllers/performance.controller.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/controllers/samples.controller.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/controllers/samples.controller.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/controllers/score.controller.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/controllers/score.controller.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/services/results.service.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/services/results.service.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/types/event.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/types/event.ts" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/api/events.request.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/api/events.request.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/edit/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/event/[eventId]/edit/page.tsx" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/host/HostAdminView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/event/[eventId]/host/HostAdminView.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/host/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/event/[eventId]/host/page.tsx" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/judge/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/event/[eventId]/judge/page.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/results/[performanceId]/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/event/[eventId]/results/[performanceId]/page.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/events/create/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/events/create/page.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/components/views/EventSetupView/EventSetupView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/components/views/EventSetupView/EventSetupView.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/components/widgets/CategoriesList/CategoriesList.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/components/widgets/CategoriesList/CategoriesList.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/components/widgets/ControlPanel/ControlPanel.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/components/widgets/ControlPanel/ControlPanel.tsx" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/lib/config.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/lib/config.ts" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
@@ -168,7 +171,7 @@
       <workItem from="1761235327783" duration="8357000" />
       <workItem from="1761292648294" duration="2713000" />
       <workItem from="1761314629410" duration="30000" />
-      <workItem from="1761401491166" duration="36202000" />
+      <workItem from="1761401491166" duration="42704000" />
     </task>
     <task id="LOCAL-00001" summary="[INIT] Init project">
       <option name="closed" value="true" />
@@ -290,7 +293,15 @@
       <option name="project" value="LOCAL" />
       <updated>1761580332173</updated>
     </task>
-    <option name="localTasksCounter" value="16" />
+    <task id="LOCAL-00016" summary="[EVENTS] Replaced score-based evaluation with sample-based aggregation and updated judge workflows.">
+      <option name="closed" value="true" />
+      <created>1761589601924</created>
+      <option name="number" value="00016" />
+      <option name="presentableId" value="LOCAL-00016" />
+      <option name="project" value="LOCAL" />
+      <updated>1761589601924</updated>
+    </task>
+    <option name="localTasksCounter" value="17" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -320,7 +331,8 @@
     <MESSAGE value="[EVENTS] Added free view" />
     <MESSAGE value="[EVENTS] Fixed bugs" />
     <MESSAGE value="[EVENTS] Added scoringEnabled toggle and finalized end evaluation functionality." />
-    <option name="LAST_COMMIT_MESSAGE" value="[EVENTS] Added scoringEnabled toggle and finalized end evaluation functionality." />
+    <MESSAGE value="[EVENTS] Replaced score-based evaluation with sample-based aggregation and updated judge workflows." />
+    <option name="LAST_COMMIT_MESSAGE" value="[EVENTS] Replaced score-based evaluation with sample-based aggregation and updated judge workflows." />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>
@@ -333,7 +345,7 @@
         </line-breakpoint>
         <line-breakpoint enabled="true" type="javascript">
           <url>file://$PROJECT_DIR$/src/app/events/create/page.tsx</url>
-          <line>244</line>
+          <line>246</line>
           <option name="timeStamp" value="5" />
         </line-breakpoint>
       </breakpoints>

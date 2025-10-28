@@ -202,9 +202,32 @@ export class PerformanceController {
       if (!perf) throw new AppError("Performance not found", 404, "PERFORMANCE_NOT_FOUND");
       assertStatus(perf, ["Pending"]);
 
+      // Optional delayed start: allow host to arm a start in the near future so judges see a countdown
+      // Accept delayMs via query (preferred for idempotent start action) or body
+      const q = (req.query ?? {}) as Record<string, unknown>;
+      const b = (req.body ?? {}) as { delayMs?: unknown };
+      const parseDelay = (): number => {
+        // Try query first
+        const qv = q["delayMs"];
+        if (typeof qv === "string") {
+          const n = Number(qv);
+          if (Number.isFinite(n)) return n;
+        }
+        // Then body
+        if (typeof b.delayMs === "number" && Number.isFinite(b.delayMs)) return b.delayMs as number;
+        return 0;
+      };
+      const rawDelayMs = parseDelay();
+      // Clamp to [0..120000] to avoid accidental long futures
+      const delayMs = Math.max(0, Math.min(120_000, Math.floor(rawDelayMs)));
+      const targetStartMs = Date.now() + delayMs;
+
       const updated = await this.model.update(eventId, performanceId, {
         status: "In Progress",
-        startedAt: serverTimestamp() as unknown as Performance["startedAt"],
+        // If delayMs > 0, set a future startedAt; otherwise use current server time
+        startedAt: (delayMs > 0
+          ? admin.firestore.Timestamp.fromMillis(targetStartMs)
+          : (serverTimestamp() as unknown as admin.firestore.Timestamp)) as unknown as Performance["startedAt"],
         scoringEnabled: true, // enable scoring at start
       });
       if (!updated) throw new AppError("Failed to start performance", 500, "START_PERFORMANCE_ERROR");

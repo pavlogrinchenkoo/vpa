@@ -24,6 +24,7 @@ import {
 } from "@/api/events.request";
 import { useToast } from "@/components/toast/ToastProvider";
 import EventSetupView from "@/components/views/EventSetupView/EventSetupView";
+import { DEFAULT_COLOR } from "@/lib/colorPalette";
 import { comparePerformancesByScheduledAt, formatScheduledHHMM } from "@/lib/scheduledAt";
 
 // Stage 0: Skeleton page for creating an event
@@ -55,7 +56,7 @@ export default function CreateEventPage() {
   const [catError, setCatError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [catName, setCatName] = useState("");
-  const [catColor, setCatColor] = useState("#2563eb");
+  const [catColor, setCatColor] = useState(DEFAULT_COLOR);
   const [catWeightPct, setCatWeightPct] = useState<string>("20"); // show percent in UI
   const [catJudgeEmail, setCatJudgeEmail] = useState<string>("");
   const [catBlockId, setCatBlockId] = useState<string>("");
@@ -164,8 +165,9 @@ export default function CreateEventPage() {
       return s || "block";
     })();
     const ord = blockOrder.trim() === "" ? undefined : Number(blockOrder);
-    const color = blockColor.trim() || undefined;
+    const color = blockColor.trim();
     if (!name) return toast.error("Enter block name");
+    if (!color) return toast.error("Select block color");
     if (typeof ord === "number" && (Number.isNaN(ord) || ord < 0)) return toast.error("Order must be a non-negative number");
     try {
       if (blockEditingId) {
@@ -284,7 +286,7 @@ export default function CreateEventPage() {
   const onEditCategory = (c: Category) => {
     setEditingId(c.id);
     setCatName(c.name || "");
-    setCatColor(c.color || "#2563eb");
+    setCatColor(c.color || DEFAULT_COLOR);
     setCatWeightPct(String(Math.round((c.weight || 0) * 100)));
     // Prefill judge email from local map (preferred) or category payload fallback
     setCatJudgeEmail(judgeEmailByCategory[c.id] ?? (c as unknown as { judgeEmail?: string | null })?.judgeEmail ?? "");
@@ -338,7 +340,7 @@ export default function CreateEventPage() {
       });
       setEditingId(null);
       setCatName("");
-      setCatColor("#2563eb");
+      setCatColor(DEFAULT_COLOR);
       setCatWeightPct("20");
       setCatJudgeEmail("");
       setCatBlockId("");
@@ -354,7 +356,7 @@ export default function CreateEventPage() {
   const onCancelCategoryEdit = () => {
     setEditingId(null);
     setCatName("");
-    setCatColor("#2563eb");
+    setCatColor(DEFAULT_COLOR);
     setCatWeightPct("20");
     setCatJudgeEmail("");
     setCatBlockId("");
