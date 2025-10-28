@@ -8,7 +8,6 @@
 
 import { API_BASE } from "@/lib/config";
 import { getCookie, setCookie, deleteCookie } from "@/lib/cookies";
-import {router} from "next/client";
 
 // Cookie keys (kept consistent with auth layer)
 const ACCESS_COOKIE = "accessToken";
@@ -156,8 +155,15 @@ async function coreRequest<TResp = unknown, TBody = unknown>(opts: RequestOption
       if (at2) retryHeaders["Authorization"] = `Bearer ${at2}`;
       resp = await fetch(url, { ...init, headers: retryHeaders });
     } catch (e){
-      console.log(`catch ${e}`)
-      await router.replace("/login");
+      if (process.env.NODE_ENV !== "production") {
+        console.warn(`[request] refresh failed: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      // ensureRefreshed() already cleared cookies; perform hard redirect client-side
+      if (isClient()) {
+        window.location.replace("/login");
+      }
+      // stop further processing for this request
+      throw e;
     }
   }
 
