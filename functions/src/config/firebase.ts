@@ -23,8 +23,11 @@ export interface FirebaseClientConfig {
 export const getFirebaseClientConfig = (): FirebaseClientConfig => {
   return {
     apiKey: "AIzaSyCu7iTABvvDoEzoTTCeVesj_EfpkJxW-Eg",
-    authDomain: "visual-performance-assessment.appspot.com",
+    authDomain: "visual-performance-assessment.firebaseapp.com",
     projectId: "visual-performance-assessment",
+    // visual-performance-assessment.firebasestorage.app
+    // Use the actual GCS bucket name from Firebase Console.
+    // For your project, the bucket is visual-performance-assessment.firebasestorage.app
     storageBucket: "visual-performance-assessment.firebasestorage.app",
     messagingSenderId: "183537729862",
     appId: "1:183537729862:web:7c57db66cf3f04ad8ea547",

@@ -475,6 +475,30 @@ export async function deleteAudio(
   );
 }
 
+// List judge audio files and issue read URLs
+export type ListFilesResponse = { files: Array<{ path: string; size?: number; updatedAt?: string }> };
+export type ReadUrlResponse = { url: string; expiresIn: number };
+
+export async function listAudioFiles(
+  eventId: string,
+  performanceId: string,
+): Promise<ListFilesResponse> {
+  return request.get<ListFilesResponse>(
+    `/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/audio`
+  );
+}
+
+export async function getAudioReadUrl(
+  eventId: string,
+  performanceId: string,
+  path: string,
+): Promise<ReadUrlResponse> {
+  return request.post<ReadUrlResponse, { path: string }>(
+    `/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/audio/read-url`,
+    { path }
+  );
+}
+
 // --- Video via backend (signed URL) ---
 export type VideoUploadUrlResponse = { url: string; path: string; expiresIn: number; downloadUrl: string; token: string };
 
@@ -498,6 +522,26 @@ export async function deleteVideo(
 ): Promise<{ success: boolean }>{
   return request.post<{ success: boolean }, { path: string }>(
     `/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/video/delete`,
+    { path }
+  );
+}
+
+export async function listVideoFiles(
+  eventId: string,
+  performanceId: string,
+): Promise<ListFilesResponse> {
+  return request.get<ListFilesResponse>(
+    `/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/video`
+  );
+}
+
+export async function getVideoReadUrl(
+  eventId: string,
+  performanceId: string,
+  path: string,
+): Promise<ReadUrlResponse> {
+  return request.post<ReadUrlResponse, { path: string }>(
+    `/events/${encodeURIComponent(eventId)}/performances/${encodeURIComponent(performanceId)}/video/read-url`,
     { path }
   );
 }

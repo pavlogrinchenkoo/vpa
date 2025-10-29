@@ -117,6 +117,88 @@ export class AudioController {
       "DELETE_AUDIO_ERROR"
     )
   );
+
+  // Issue a temporary signed READ URL for a previously uploaded audio file
+  // Judge-only: restricted to the judge's own folder under the performance
+  readUrl = withErrorHandling(
+    async (req: Request, res: Response): Promise<void> => {
+      const { eventId, performanceId } = req.params as { eventId: string; performanceId: string };
+      if (!req.user?.uid) throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
+      const uid = req.user.uid;
+
+      const { path } = deleteSchema.parse(req.body || {});
+
+      // Basic path validation: must be under judge's scope
+      const prefix = `events/${eventId}/performances/${performanceId}/judges/${uid}/`;
+      if (!path.startsWith(prefix)) throw new AppError("Forbidden", 403, "FORBIDDEN");
+
+      // Ensure event exists and judge is assigned to this event
+      const ev = await this.eventModel.get(eventId);
+      if (!ev) throw new AppError("Event not found", 404, "EVENT_NOT_FOUND");
+      const cats = await this.categoryModel.list(eventId);
+      const assigned = cats.some((c) => c.judgeId === uid);
+      if (!assigned) throw new AppError("You are not an assigned judge for this event", 403, "NOT_ASSIGNED_JUDGE");
+
+      const bucketName = this.resolveBucketName();
+      const bucket = admin.storage().bucket(bucketName);
+      const file = bucket.file(path);
+
+      // Short-lived read URL
+      const ttlSec = Number(process.env.JUDGE_MEDIA_URL_TTL_SEC || 15 * 60);
+      const [url] = await file.getSignedUrl({ action: "read", expires: Date.now() + ttlSec * 1000, version: "v4" });
+      res.status(200).json({ url, expiresIn: ttlSec });
+    },
+    createValidationOptions(
+      deleteSchema,
+      "AudioController.readUrl",
+      "Failed to issue audio read URL",
+      "ISSUE_AUDIO_READ_URL_ERROR"
+    )
+  );
+
+  // List audio files under the judge's folder for this performance (judge-only)
+  list = withErrorHandling(
+    async (req: Request, res: Response): Promise<void> => {
+      const { eventId, performanceId } = req.params as { eventId: string; performanceId: string };
+      if (!req.user?.uid) throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
+      const uid = req.user.uid;
+
+      // Ensure event exists and judge is assigned to this event
+      const ev = await this.eventModel.get(eventId);
+      if (!ev) throw new AppError("Event not found", 404, "EVENT_NOT_FOUND");
+      const cats = await this.categoryModel.list(eventId);
+      const assigned = cats.some((c) => c.judgeId === uid);
+      if (!assigned) throw new AppError("You are not an assigned judge for this event", 403, "NOT_ASSIGNED_JUDGE");
+
+      const bucketName = this.resolveBucketName();
+      const bucket = admin.storage().bucket(bucketName);
+      const prefix = `events/${eventId}/performances/${performanceId}/judges/${uid}/`;
+      const [files] = await bucket.getFiles({ prefix });
+
+      const items = await Promise.all(
+        files.map(async (f) => {
+          try {
+            const [meta] = await f.getMetadata();
+            return {
+              path: f.name,
+              size: typeof meta.size === "string" ? Number(meta.size) : (typeof meta.size === "number" ? meta.size : undefined),
+              updatedAt: meta.updated as string | undefined,
+            };
+          } catch {
+            return { path: f.name } as { path: string; size?: number; updatedAt?: string };
+          }
+        })
+      );
+
+      res.status(200).json({ files: items });
+    },
+    createValidationOptions(
+      undefined,
+      "AudioController.list",
+      "Failed to list audio files",
+      "LIST_AUDIO_ERROR"
+    )
+  );
 }
 
 export const audioController = new AudioController();

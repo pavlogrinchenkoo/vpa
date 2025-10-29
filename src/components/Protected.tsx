@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode, useEffect, useMemo, useState } from "react";
+import { ReactNode, Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { getMe } from "@/api/users.request";
 import styles from "./Protected.module.scss";
@@ -62,13 +62,15 @@ export default function Protected({
     };
   }, [requiredRole, eventId, redirectTo, router, returnTo]);
 
-  if (!authorized) {
-    return (
-      <div className={styles.center}>
-        <Loader text="Checking access" />
-      </div>
-    );
-  }
-
-  return <>{children}</>;
+  return (
+    <Suspense fallback={<div className={styles.center}><Loader text="Checking access" /></div>}>
+      {authorized ? (
+        <>{children}</>
+      ) : (
+        <div className={styles.center}>
+          <Loader text="Checking access" />
+        </div>
+      )}
+    </Suspense>
+  );
 }

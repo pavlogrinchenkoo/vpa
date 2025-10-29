@@ -1403,6 +1403,63 @@ router.post("/:eventId/performances/:performanceId/audio/delete", authenticateBe
 
 /**
  * @swagger
+ * /events/{eventId}/performances/{performanceId}/audio:
+ *   get:
+ *     summary: List judge audio files for this performance (judge-only)
+ *     tags: [Events, Audio]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Files list
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Not an assigned judge
+ */
+router.get("/:eventId/performances/:performanceId/audio", authenticateBearer, audioController.list);
+
+/**
+ * @swagger
+ * /events/{eventId}/performances/{performanceId}/audio/read-url:
+ *   post:
+ *     summary: Issue a signed URL for audio read (judge-only)
+ *     tags: [Events, Audio]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [path]
+ *             properties:
+ *               path:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Signed URL issued
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Not an assigned judge
+ */
+router.post("/:eventId/performances/:performanceId/audio/read-url", authenticateBearer, audioController.readUrl);
+
+/**
+ * @swagger
  * /events/{eventId}/performances/{performanceId}/video/upload-url:
  *   post:
  *     summary: Issue a signed URL for video upload (host-only)
@@ -1502,6 +1559,63 @@ router.post("/:eventId/performances/:performanceId/video/upload-url", authentica
  *         description: Event or performance not found
  */
 router.post("/:eventId/performances/:performanceId/video/delete", authenticateBearer, videoController.delete);
+
+/**
+ * @swagger
+ * /events/{eventId}/performances/{performanceId}/video:
+ *   get:
+ *     summary: List performance video files (host-only)
+ *     tags: [Events, Video]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: eventId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: performanceId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Files list
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Host only
+ */
+router.get("/:eventId/performances/:performanceId/video", authenticateBearer, videoController.list);
+
+/**
+ * @swagger
+ * /events/{eventId}/performances/{performanceId}/video/read-url:
+ *   post:
+ *     summary: Issue a signed URL for video read (host-only)
+ *     tags: [Events, Video]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [path]
+ *             properties:
+ *               path:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Signed URL issued
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Host only
+ */
+router.post("/:eventId/performances/:performanceId/video/read-url", authenticateBearer, videoController.readUrl);
 router.post("/:eventId/performances/:performanceId/verify-password", performanceController.verifyPassword);
 
 /**

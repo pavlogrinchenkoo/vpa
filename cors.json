@@ -3,9 +3,10 @@
     "origin": [
       "http://localhost:3000",
       "http://localhost:3001",
+      "http://127.0.0.1:3001",
       "http://192.168.0.215:3001",
-      "https://visual-performance-assessment.web.app/",
-      "https://api-xs5c3pc6da-uc.a.run.app/"
+      "https://visual-performance-assessment.web.app",
+      "https://api-xs5c3pc6da-uc.a.run.app"
     ],
     "method": ["GET", "HEAD", "OPTIONS"],
     "responseHeader": [
@@ -20,9 +21,10 @@
     "origin": [
       "http://localhost:3000",
       "http://localhost:3001",
+      "http://127.0.0.1:3001",
       "http://192.168.0.215:3001",
-      "https://visual-performance-assessment.web.app/",
-      "https://api-xs5c3pc6da-uc.a.run.app/"
+      "https://visual-performance-assessment.web.app",
+      "https://api-xs5c3pc6da-uc.a.run.app"
     ],
     "method": ["PUT", "OPTIONS"],
     "responseHeader": [

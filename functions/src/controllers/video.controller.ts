@@ -137,6 +137,70 @@ export class VideoController {
       "DELETE_VIDEO_ERROR",
     )
   );
+
+  // List video files for the performance (host-only)
+  list = withErrorHandling(
+    async (req: Request, res: Response): Promise<void> => {
+      const { eventId, performanceId } = req.params as { eventId: string; performanceId: string };
+      if (!req.user?.uid) throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
+      await assertHost(eventId, req.user.uid);
+
+      const bucketName = this.resolveBucketName();
+      const bucket = admin.storage().bucket(bucketName);
+      const prefix = `events/${eventId}/performances/${performanceId}/video/`;
+      const [files] = await bucket.getFiles({ prefix });
+
+      const items = await Promise.all(
+        files.map(async (f) => {
+          try {
+            const [meta] = await f.getMetadata();
+            return {
+              path: f.name,
+              size: typeof meta.size === "string" ? Number(meta.size) : (typeof meta.size === "number" ? meta.size : undefined),
+              updatedAt: meta.updated as string | undefined,
+            };
+          } catch {
+            return { path: f.name } as { path: string; size?: number; updatedAt?: string };
+          }
+        })
+      );
+
+      res.status(200).json({ files: items });
+    },
+    createValidationOptions(
+      undefined,
+      "VideoController.list",
+      "Failed to list video files",
+      "LIST_VIDEO_ERROR",
+    )
+  );
+
+  // Issue a short-lived READ URL for a given video path (host-only)
+  readUrl = withErrorHandling(
+    async (req: Request, res: Response): Promise<void> => {
+      const { eventId, performanceId } = req.params as { eventId: string; performanceId: string };
+      if (!req.user?.uid) throw new AppError("User not authenticated", 401, "NOT_AUTHENTICATED");
+      await assertHost(eventId, req.user.uid);
+
+      const { path } = deleteSchema.parse(req.body || {});
+
+      const prefix = `events/${eventId}/performances/${performanceId}/video/`;
+      if (!path.startsWith(prefix)) throw new AppError("Forbidden", 403, "FORBIDDEN");
+
+      const bucketName = this.resolveBucketName();
+      const bucket = admin.storage().bucket(bucketName);
+      const file = bucket.file(path);
+      const ttlSec = Number(process.env.HOST_MEDIA_URL_TTL_SEC || 15 * 60);
+      const [url] = await file.getSignedUrl({ action: "read", expires: Date.now() + ttlSec * 1000, version: "v4" });
+      res.status(200).json({ url, expiresIn: ttlSec });
+    },
+    createValidationOptions(
+      deleteSchema,
+      "VideoController.readUrl",
+      "Failed to issue video read URL",
+      "ISSUE_VIDEO_READ_URL_ERROR",
+    )
+  );
 }
 
 export const videoController = new VideoController();

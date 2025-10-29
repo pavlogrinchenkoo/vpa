@@ -28,7 +28,7 @@ export const getAllowedOrigins = (): string[] => {
     // Allow Firebase Hosting domains for this project
     return [
       "https://visual-performance-assessment.web.app",
-      "https://visual-performance-assessment.appspot.com",
+      "https://visual-performance-assessment.firebasestorage.app",
     ];
   }
   return [
