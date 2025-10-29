@@ -6,16 +6,30 @@
   gap: 16px;
 }
 
-.header { display: grid; gap: 6px; }
-.title { margin: 0; font-size: 28px; font-weight: 800; color: var(--text); }
-.subtitle { margin: 0; color: var(--muted); font-size: 14px; }
+.header {
+  display: grid;
+  gap: 6px;
+}
+
+.title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
 
 /* Card section */
 .section {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 18px;
-  box-shadow: 0 8px 24px rgba(0,0,0,.06);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .06);
   overflow: hidden; /* default: clip inner content */
   position: relative;
 }
@@ -24,19 +38,41 @@
 .sectionAllowSticky {
   overflow: visible;
 }
+
 .sectionHeader {
   padding: 16px 18px;
   border-bottom: 1px solid var(--border);
   background: color-mix(in oklab, var(--card) 85%, #e5e7eb);
 }
-.sectionTitle { margin: 0; font-size: 18px; font-weight: 800; color: var(--text); }
-.sectionNote { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
-.sectionBody { padding: 18px; }
+
+.sectionTitle {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.sectionNote {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sectionBody {
+  padding: 18px;
+}
 
 /* Disabled state */
-.sectionDisabled { opacity: .75; filter: grayscale(.12); }
+.sectionDisabled {
+  opacity: .75;
+  filter: grayscale(.12);
+}
+
 .disabledOverlay {
-  position: absolute; inset: 0; display: grid; place-items: center;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
   background: color-mix(in oklab, var(--card) 70%, var(--bg));
   color: var(--muted);
   font-weight: 600;
@@ -45,17 +81,37 @@
 }
 
 /* Forms */
-.form { display: grid; gap: 14px; }
-.formInline { margin-top: 12px; }
+.form {
+  display: grid;
+  gap: 14px;
+}
+
+.formInline {
+  margin-top: 12px;
+}
+
 .grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
-@media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
 
-.field { display: grid; gap: 6px; }
-.label { font-size: 13px; color: var(--muted); }
+@media (max-width: 860px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.label {
+  font-size: 13px;
+  color: var(--muted);
+}
+
 .input, .select, .datetime {
   width: 100%;
   height: 44px;
@@ -67,6 +123,7 @@
   outline: none;
   transition: border .15s, box-shadow .15s, background .15s;
 }
+
 .input:focus, .select:focus, .datetime:focus {
   border-color: var(--primary);
   box-shadow: 0 0 0 4px var(--ring);
@@ -74,31 +131,46 @@
 }
 
 .checkboxRow {
-  display: inline-flex; align-items: center; gap: 10px;
-  color: var(--text); font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font-size: 14px;
 }
-.actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+.actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+
+  &.returnButton.hide {
+    opacity: 0;
+  }
+}
 
 /* Sticky action bar: keeps CTA near bottom of viewport with 16px offset while scrolling,
    but remains in normal flow when scrolled to its natural position */
 .actionsSticky {
   position: sticky;
-  bottom: 16px; /* 16px from bottom of viewport */
-  z-index: 2; /* ensure above section background */
+  bottom: 16px;
+  z-index: 2;
 }
 
-/* Floating fallback shown when original CTA is out of viewport */
+/* Floating CTA used to keep the button visible at bottom of viewport until the
+   original sticky CTA scrolls into view. Visually identical; clicks are forwarded
+   to the same handler. */
 .actionsFloat {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 16px;
-  padding-inline: 20px 39px; /* left stays 20px, right gets +16px (36px total) */
+  padding-inline: 20px 39px; /* left page padding: 20px, right with extra +19px */
   display: flex;
   justify-content: flex-end;
   z-index: 50;
-  pointer-events: none; /* allow clicks only on inner controls */
+  pointer-events: none; /* allow events only on inner controls */
 }
+
 .actionsFloat :global(button),
 .actionsFloat > * {
   pointer-events: auto;
@@ -106,14 +178,19 @@
 
 /* Alerts */
 .error, .success {
-  padding: 10px 12px; border-radius: 12px; font-size: 14px; font-weight: 600;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
   border: 1px solid;
 }
+
 .error {
   border-color: color-mix(in oklab, var(--danger) 45%, var(--border));
   background: color-mix(in oklab, var(--danger) 8%, var(--card));
   color: color-mix(in oklab, var(--danger) 85%, #000);
 }
+
 .success {
   border-color: color-mix(in oklab, var(--primary) 45%, var(--border));
   background: color-mix(in oklab, var(--primary) 10%, var(--card));
@@ -128,13 +205,19 @@
   gap: 12px;
   padding: 10px 12px;
 }
+
 .listHeaderRow {
   color: var(--muted);
   font-size: 12px;
   font-weight: 700;
   border-bottom: 1px dashed var(--border);
 }
-.listBody { display: grid; gap: 8px; margin-top: 8px; }
+
+.listBody {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
 
 .listRow {
   border: 1px solid var(--border);
@@ -161,35 +244,91 @@
   grid-template-columns: 1.6fr .9fr .9fr 2fr .9fr .9fr 160px;
 }
 
-.listColName { font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.listColSmall { color: var(--text); }
-.listColJudge { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.listColActions { display: inline-flex; gap: 6px; justify-content: flex-end; }
+.listColName {
+  font-weight: 700;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.listColSmall {
+  color: var(--text);
+}
+
+.listColJudge {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.listColActions {
+  display: inline-flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
 
 /* Small bits */
-.placeholderText { color: var(--muted); padding: 4px 2px; }
-.colorDot {
-  display: inline-block; width: 10px; height: 10px; border-radius: 999px; border: 1px solid var(--border);
-  vertical-align: middle; margin-right: 6px;
+.placeholderText {
+  color: var(--muted);
+  padding: 4px 2px;
 }
+
+.colorDot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  vertical-align: middle;
+  margin-right: 6px;
+}
+
 .statusBadge {
-  display: inline-block; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border);
-  font-size: 12px; line-height: 18px; color: var(--text);
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text);
   background: color-mix(in oklab, var(--muted) 16%, var(--card));
 }
 
 /* Minor helpers for inputs inside grid rows */
-.listRow input[type="radio"] { width: 16px; height: 16px; }
+.listRow input[type="radio"] {
+  width: 16px;
+  height: 16px;
+}
 
 /* Make ghost/danger buttons inside list rows visually tighter */
 .listColActions :global(button[variant="ghost"]),
-.listColActions :global(button[data-variant="ghost"]) { padding-inline: 10px; }
+.listColActions :global(button[data-variant="ghost"]) {
+  padding-inline: 10px;
+}
+
 .listColActions :global(button[variant="danger"]),
-.listColActions :global(button[data-variant="danger"]) { padding-inline: 10px; }
+.listColActions :global(button[data-variant="danger"]) {
+  padding-inline: 10px;
+}
 
 /* Uploader */
-.uploader { display: grid; gap: 8px; max-width: 100%; }
-.uploaderRow { display: flex; align-items: center; gap: 10px; max-width: 100%; flex-wrap: nowrap; overflow: hidden; }
+.uploader {
+  display: grid;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.uploaderRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
 .uploaderHint {
   color: var(--muted);
   font-size: 12px;
@@ -203,9 +342,26 @@
   white-space: normal;
   word-break: break-word;
 }
-.progress { display: grid; gap: 6px; }
-.progressTrack { width: 100%; height: 8px; background: var(--border); border-radius: 999px; overflow: hidden; }
-.progressFill { height: 100%; background: color-mix(in oklab, var(--primary) 65%, #93c5fd); border-radius: 999px; }
+
+.progress {
+  display: grid;
+  gap: 6px;
+}
+
+.progressTrack {
+  width: 100%;
+  height: 8px;
+  background: var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  background: color-mix(in oklab, var(--primary) 65%, #93c5fd);
+  border-radius: 999px;
+}
+
 .progressText {
   font-size: 12px;
   color: var(--muted);
@@ -215,4 +371,6 @@
 }
 
 /* Narrow field helper to prevent overly wide inputs overlapping actions */
-.fieldNarrow { max-width: 520px; }
+.fieldNarrow {
+  max-width: 520px;
+}

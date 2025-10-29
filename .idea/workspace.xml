@@ -4,17 +4,11 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="e8661e51-9ffd-4eea-a26c-d7edf300e46c" name="Changes" comment="[EVENTS] Enhanced judge workflows with manual score input, improved scoring UI behavior, and added logout functionality.">
+    <list default="true" id="e8661e51-9ffd-4eea-a26c-d7edf300e46c" name="Changes" comment="[EVENTS] Added audio and video file management with signed read URLs for judges and hosts.">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/cors.json" beforeDir="false" afterPath="$PROJECT_DIR$/cors.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/docs/env.local.example" beforeDir="false" afterPath="$PROJECT_DIR$/functions/docs/env.local.example" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/config/firebase.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/config/firebase.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/config/sse.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/config/sse.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/controllers/audio.controller.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/controllers/audio.controller.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/controllers/video.controller.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/controllers/video.controller.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/routes/event.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/routes/event.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/api/events.request.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/api/events.request.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/components/Protected.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/components/Protected.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/results/[performanceId]/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/event/[eventId]/results/[performanceId]/page.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/events/create/page.module.scss" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/events/create/page.module.scss" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/components/views/EventSetupView/EventSetupView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/components/views/EventSetupView/EventSetupView.tsx" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/lib/config.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/lib/config.ts" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
@@ -172,7 +166,7 @@
       <workItem from="1761401491166" duration="42704000" />
       <workItem from="1761669323193" duration="8710000" />
       <workItem from="1761715510973" duration="295000" />
-      <workItem from="1761733642469" duration="13093000" />
+      <workItem from="1761733642469" duration="20154000" />
     </task>
     <task id="LOCAL-00001" summary="[INIT] Init project">
       <option name="closed" value="true" />
@@ -326,7 +320,15 @@
       <option name="project" value="LOCAL" />
       <updated>1761738962122</updated>
     </task>
-    <option name="localTasksCounter" value="20" />
+    <task id="LOCAL-00020" summary="[EVENTS] Added audio and video file management with signed read URLs for judges and hosts.">
+      <option name="closed" value="true" />
+      <created>1761751245947</created>
+      <option name="number" value="00020" />
+      <option name="presentableId" value="LOCAL-00020" />
+      <option name="project" value="LOCAL" />
+      <updated>1761751245947</updated>
+    </task>
+    <option name="localTasksCounter" value="21" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -361,7 +363,8 @@
     <MESSAGE value="[EVENTS] Added client-side fallback for login redirect, improved HostAdminView functionality, and refined request error handling." />
     <MESSAGE value="[EVENTS] Enabled judge-chosen scoring, introduced manual/suggested score selection, and added classification and location fields for performances." />
     <MESSAGE value="[EVENTS] Enhanced judge workflows with manual score input, improved scoring UI behavior, and added logout functionality." />
-    <option name="LAST_COMMIT_MESSAGE" value="[EVENTS] Enhanced judge workflows with manual score input, improved scoring UI behavior, and added logout functionality." />
+    <MESSAGE value="[EVENTS] Added audio and video file management with signed read URLs for judges and hosts." />
+    <option name="LAST_COMMIT_MESSAGE" value="[EVENTS] Added audio and video file management with signed read URLs for judges and hosts." />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>

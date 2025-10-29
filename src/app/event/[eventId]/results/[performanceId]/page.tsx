@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_COLOR } from "@/lib/colorPalette";
 import { useParams, useRouter } from "next/navigation";
 import styles from "./page.module.scss";

@@ -1,18 +1,18 @@
 import * as React from "react";
-import { useRef, useState } from "react";
+import {useRef, useState} from "react";
 // Reuse page styles to keep consistent look-and-feel
 import styles from "@/app/events/create/page.module.scss";
 import type {Category, Performance} from "@/api/events.request";
-import { getVideoUploadUrl } from "@/api/events.request";
+import {getVideoUploadUrl} from "@/api/events.request";
 import Skeleton from "@/components/ui/Skeleton/Skeleton";
 import Button from "@/components/ui/Button";
-import { resetPerformancePassword } from "@/api/events.request";
+import {resetPerformancePassword} from "@/api/events.request";
 import Loader from "@/components/widgets/Loader/Loader";
 import Select from "@/components/ui/Select/Select";
 import ColorPalettePicker from "@/components/ui/ColorPalettePicker/ColorPalettePicker";
 import ColorDot from "@/components/ui/ColorDot/ColorDot";
 import classNames from "classnames";
-import { useToast } from "@/components/toast/ToastProvider";
+import {useToast} from "@/components/toast/ToastProvider";
 
 export type EventSetupViewProps = {
   // mode
@@ -115,24 +115,42 @@ export default function EventSetupView(props: EventSetupViewProps) {
   const [statusText, setStatusText] = useState<string | null>(null);
   const [resetPwdInput, setResetPwdInput] = useState("");
   const [resetPwdLoading, setResetPwdLoading] = useState(false);
-  // Floating CTA visibility when sticky CTA is out of viewport
+  // Floating CTA visibility to simulate a single button: fixed CTA shows until
+  // we approach the in-block CTA area, then hides.
   const finishCtaRef = useRef<HTMLDivElement | null>(null);
   const [showFloatCta, setShowFloatCta] = useState(false);
-  React.useEffect(() => {
-    const el = finishCtaRef.current;
-    if (!el) return;
-    const obs = new IntersectionObserver(
-      (entries) => {
-        const e = entries[0];
-        // Show floating CTA until original CTA is fully visible WITH extra 16px inside viewport
-        // rootMargin with negative bottom shrinks the root by 16px, so full intersection means CTA is 16px above bottom
-        setShowFloatCta(!(e.isIntersecting && e.intersectionRatio >= 1));
-      },
-      { threshold: [1], rootMargin: "0px 0px -16px 0px" }
-    );
-    obs.observe(el);
-    return () => { try { obs.disconnect(); } catch { /* noop */ } };
-  }, [finishCtaRef]);
+
+  // Compute based on sticky CTA position relative to viewport (with 16px bottom margin)
+  React.useLayoutEffect(() => {
+    const handler = () => {
+      const el = finishCtaRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const meetingLine = window.innerHeight - 16; // where floating sits
+      // Show floating while the static CTA bottom is still below the meeting line
+      // Add small epsilon to avoid flicker near the boundary.
+      const epsilon = 2;
+      const doc = document.documentElement;
+      const atBottom = (window.scrollY + window.innerHeight) >= (doc.scrollHeight - 1);
+      const shouldFloat = !atBottom && (rect.bottom > (meetingLine + epsilon));
+      // If it's clearly inside the viewport area (<= threshold), prefer hiding float
+      setShowFloatCta(shouldFloat);
+    };
+    // Run immediately and on next frame to catch late layout changes
+    handler();
+    try {
+      window.requestAnimationFrame(() => handler());
+    } catch { /* noop */
+    }
+    window.addEventListener('load', handler);
+    window.addEventListener('scroll', handler, {passive: true});
+    window.addEventListener('resize', handler);
+    return () => {
+      window.removeEventListener('load', handler as any);
+      window.removeEventListener('scroll', handler as any);
+      window.removeEventListener('resize', handler as any);
+    };
+  }, []);
   const editingPerf = React.useMemo(() => props.performances.find(p => p.id === props.perfEditingId) || null, [props.performances, props.perfEditingId]);
   if (props.loading) {
     return <Loader text="Checking access"/>;
@@ -252,7 +270,7 @@ export default function EventSetupView(props: EventSetupViewProps) {
                       <div className={styles.listColSmall}>{b.key}</div>
                       <div className={styles.listColSmall}>{b.order}</div>
                       <div className={styles.listColSmall}>
-                        <ColorDot color={b.color || undefined} />
+                        <ColorDot color={b.color || undefined}/>
                       </div>
                       <div className={styles.listColSmall}>
                         <input type="radio" name="tieBreak" checked={props.tieBreakBlockId === b.id}
@@ -335,14 +353,16 @@ export default function EventSetupView(props: EventSetupViewProps) {
                     <div className={classNames(styles.listRow, styles.cats)} key={c.id}>
                       <div className={styles.listColName}>{c.name}</div>
                       <div className={styles.listColSmall}>
-                        <ColorDot color={c.color || undefined} />
+                        <ColorDot color={c.color || undefined}/>
                       </div>
-                      <div className={styles.listColSmall}>{typeof c.weight === 'number' ? Math.round(c.weight * 100) + '%' : '—'}</div>
+                      <div
+                        className={styles.listColSmall}>{typeof c.weight === 'number' ? Math.round(c.weight * 100) + '%' : '—'}</div>
                       <div className={styles.listColJudge}>{(c as any).judgeEmail || '—'}</div>
                       <div className={styles.listColSmall}>{(c as any).blockId || '—'}</div>
                       <div className={styles.listColActions}>
                         <Button variant="ghost" onClick={() => props.onEditCategory(c)}>Edit</Button>
-                        <Button variant="danger" onClick={() => props.onDeleteCategory(c.id, c.name || 'category')}>Delete</Button>
+                        <Button variant="danger"
+                                onClick={() => props.onDeleteCategory(c.id, c.name || 'category')}>Delete</Button>
                       </div>
                     </div>
                   ))
@@ -354,7 +374,7 @@ export default function EventSetupView(props: EventSetupViewProps) {
                   <div className={styles.field}>
                     <label className={styles.label} htmlFor="catName">Name</label>
                     <input id="catName" className={styles.input} value={props.catName}
-                           onChange={(e) => props.onCatName(e.target.value)} />
+                           onChange={(e) => props.onCatName(e.target.value)}/>
                   </div>
                   <div className={styles.field}>
                     <label className={styles.label} htmlFor="catColor">Color</label>
@@ -366,13 +386,14 @@ export default function EventSetupView(props: EventSetupViewProps) {
                   </div>
                   <div className={styles.field}>
                     <label className={styles.label} htmlFor="catWeight">Weight (%)</label>
-                    <input id="catWeight" type="number" min={0} max={100} className={styles.input} value={props.catWeightPct}
-                           onChange={(e) => props.onCatWeight(e.target.value)} />
+                    <input id="catWeight" type="number" min={0} max={100} className={styles.input}
+                           value={props.catWeightPct}
+                           onChange={(e) => props.onCatWeight(e.target.value)}/>
                   </div>
                   <div className={styles.field}>
                     <label className={styles.label} htmlFor="catJudge">Judge email</label>
                     <input id="catJudge" type="email" className={styles.input} value={props.catJudgeEmail}
-                           onChange={(e) => props.onCatJudgeEmail(e.target.value)} />
+                           onChange={(e) => props.onCatJudgeEmail(e.target.value)}/>
                   </div>
                   <div className={styles.field}>
                     <Select
@@ -381,7 +402,7 @@ export default function EventSetupView(props: EventSetupViewProps) {
                       placeholder="Select block"
                       value={props.catBlockId || ''}
                       onChange={(v) => props.onCatBlockId && props.onCatBlockId(v)}
-                      options={(props.blocks || []).map((b) => ({ value: b.id, label: `${b.name} (${b.key})` }))}
+                      options={(props.blocks || []).map((b) => ({value: b.id, label: `${b.name} (${b.key})`}))}
                       required
                     />
                   </div>
@@ -460,7 +481,7 @@ export default function EventSetupView(props: EventSetupViewProps) {
                 // Ensure manual password set is applied on Save when editing
                 try {
                   if (props.eventId && props.perfEditingId && resetPwdInput.trim()) {
-                    await resetPerformancePassword(props.eventId, props.perfEditingId, { newGroupPasswordPlain: resetPwdInput.trim() });
+                    await resetPerformancePassword(props.eventId, props.perfEditingId, {newGroupPasswordPlain: resetPwdInput.trim()});
                     toast.success("Group password updated");
                     setResetPwdInput("");
                   }
@@ -509,7 +530,7 @@ export default function EventSetupView(props: EventSetupViewProps) {
                   {props.eventId && props.perfEditingId && (
                     <div className={styles.field}>
                       <label className={styles.label} htmlFor="perfNewPwd">New group password</label>
-                      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      <div style={{display: "flex", gap: 8, alignItems: "center"}}>
                         <input
                           id="perfNewPwd"
                           type="text"
@@ -525,7 +546,7 @@ export default function EventSetupView(props: EventSetupViewProps) {
                             if (!props.eventId || !props.perfEditingId) return;
                             setResetPwdLoading(true);
                             try {
-                              await resetPerformancePassword(props.eventId, props.perfEditingId, { newGroupPasswordPlain: resetPwdInput.trim() });
+                              await resetPerformancePassword(props.eventId, props.perfEditingId, {newGroupPasswordPlain: resetPwdInput.trim()});
                               toast.success("Group password updated");
                               setResetPwdInput("");
                             } catch (e) {
@@ -552,7 +573,7 @@ export default function EventSetupView(props: EventSetupViewProps) {
                             ref={fileInputRef}
                             type="file"
                             accept="video/mp4,video/webm,video/ogg,video/quicktime"
-                            style={{ display: "none" }}
+                            style={{display: "none"}}
                             onChange={async (e) => {
                               const file = e.target.files?.[0];
                               if (!file) return;
@@ -573,7 +594,7 @@ export default function EventSetupView(props: EventSetupViewProps) {
                                 setUploading(true);
                                 setProgress(0);
                                 setStatusText("Preparing upload…");
-                                const { url, token, downloadUrl } = await getVideoUploadUrl(
+                                const {url, token, downloadUrl} = await getVideoUploadUrl(
                                   props.eventId,
                                   props.perfEditingId,
                                   file.type,
@@ -619,13 +640,14 @@ export default function EventSetupView(props: EventSetupViewProps) {
                               Current video: {editingPerf.videoUrl}
                             </span>
                           ) : (
-                            <span className={styles.uploaderHint}>Supported formats: MP4, WebM, OGG, MOV. Limit ~1GB.</span>
+                            <span
+                              className={styles.uploaderHint}>Supported formats: MP4, WebM, OGG, MOV. Limit ~1GB.</span>
                           )}
                         </div>
                         {uploading && (
                           <div className={styles.progress}>
                             <div className={styles.progressTrack}>
-                              <div className={styles.progressFill} style={{ width: `${progress}%` }} />
+                              <div className={styles.progressFill} style={{width: `${progress}%`}}/>
                             </div>
                             <div className={styles.progressText}>{statusText || `${progress}%`}</div>
                           </div>
@@ -676,7 +698,7 @@ export default function EventSetupView(props: EventSetupViewProps) {
             {!props.canFinish && props.finishDisabledReason && (
               <div className={styles.error} role="alert" aria-live="assertive">{props.finishDisabledReason}</div>
             )}
-            <div ref={finishCtaRef} className={`${styles.actions} ${styles.actionsSticky}`}>
+            <div ref={finishCtaRef} className={classNames([styles.actions, styles.returnButton, showFloatCta ? styles.hide : null])}>
               <Button type="button" onClick={props.onFinish} disabled={!props.canFinish}>
                 {finishCta}
               </Button>

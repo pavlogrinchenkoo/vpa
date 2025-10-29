@@ -11,11 +11,11 @@ import Loader from "@/components/widgets/Loader/Loader";
 export type Role = "host" | "judge" | "participant";
 
 export default function Protected({
-  requiredRole,
-  eventId,
-  redirectTo = "/login",
-  children,
-}: {
+                                    requiredRole,
+                                    eventId,
+                                    redirectTo = "/login",
+                                    children,
+                                  }: {
   requiredRole?: Role;
   eventId?: string;
   redirectTo?: string;
