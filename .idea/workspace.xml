@@ -4,10 +4,17 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="e8661e51-9ffd-4eea-a26c-d7edf300e46c" name="Changes" comment="[EVENTS] Introduced default color constant, refactored category color handling, and added optional delayed performance start.">
+    <list default="true" id="e8661e51-9ffd-4eea-a26c-d7edf300e46c" name="Changes" comment="[EVENTS] Added client-side fallback for login redirect, improved HostAdminView functionality, and refined request error handling.">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/api/request.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/api/request.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/host/HostAdminView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/event/[eventId]/host/HostAdminView.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/functions/src/controllers/score.controller.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/controllers/score.controller.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/functions/src/services/results.service.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/services/results.service.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/judge/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/event/[eventId]/judge/page.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/events/EventsView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/events/EventsView.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/events/create/page.module.scss" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/events/create/page.module.scss" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/events/create/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/events/create/page.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/events/page.module.scss" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/events/page.module.scss" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app/events/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/events/page.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/components/views/EventSetupView/EventSetupView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/components/views/EventSetupView/EventSetupView.tsx" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -162,7 +169,9 @@
       <workItem from="1761292648294" duration="2713000" />
       <workItem from="1761314629410" duration="30000" />
       <workItem from="1761401491166" duration="42704000" />
-      <workItem from="1761669323193" duration="3064000" />
+      <workItem from="1761669323193" duration="8710000" />
+      <workItem from="1761715510973" duration="295000" />
+      <workItem from="1761733642469" duration="4730000" />
     </task>
     <task id="LOCAL-00001" summary="[INIT] Init project">
       <option name="closed" value="true" />
@@ -300,7 +309,15 @@
       <option name="project" value="LOCAL" />
       <updated>1761669387562</updated>
     </task>
-    <option name="localTasksCounter" value="18" />
+    <task id="LOCAL-00018" summary="[EVENTS] Added client-side fallback for login redirect, improved HostAdminView functionality, and refined request error handling.">
+      <option name="closed" value="true" />
+      <created>1761672439167</created>
+      <option name="number" value="00018" />
+      <option name="presentableId" value="LOCAL-00018" />
+      <option name="project" value="LOCAL" />
+      <updated>1761672439167</updated>
+    </task>
+    <option name="localTasksCounter" value="19" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -332,7 +349,8 @@
     <MESSAGE value="[EVENTS] Added scoringEnabled toggle and finalized end evaluation functionality." />
     <MESSAGE value="[EVENTS] Replaced score-based evaluation with sample-based aggregation and updated judge workflows." />
     <MESSAGE value="[EVENTS] Introduced default color constant, refactored category color handling, and added optional delayed performance start." />
-    <option name="LAST_COMMIT_MESSAGE" value="[EVENTS] Introduced default color constant, refactored category color handling, and added optional delayed performance start." />
+    <MESSAGE value="[EVENTS] Added client-side fallback for login redirect, improved HostAdminView functionality, and refined request error handling." />
+    <option name="LAST_COMMIT_MESSAGE" value="[EVENTS] Added client-side fallback for login redirect, improved HostAdminView functionality, and refined request error handling." />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>
@@ -345,7 +363,7 @@
         </line-breakpoint>
         <line-breakpoint enabled="true" type="javascript">
           <url>file://$PROJECT_DIR$/src/app/events/create/page.tsx</url>
-          <line>246</line>
+          <line>248</line>
           <option name="timeStamp" value="5" />
         </line-breakpoint>
       </breakpoints>

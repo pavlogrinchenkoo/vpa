@@ -128,6 +128,8 @@ type ScoringViewProps = {
   perfId: string;
   perfName: string;
   onFinalScoreChange: (v: number) => void;
+  // Indicates whether the judge chose manual input (true) or accepted suggested (false)
+  onFinalUsedManual?: (manual: boolean) => void;
   onAudioPathChange: (path: string | null) => void;
   micStream?: MediaStream | null;
   scoringEnabled?: boolean;
@@ -135,7 +137,7 @@ type ScoringViewProps = {
   // Clock skew (serverNow - clientNow) to align sample timestamps to server time
   clockSkewMs?: number;
 };
-function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPathChange, micStream, scoringEnabled = true, onExit, clockSkewMs = 0 }: ScoringViewProps) {
+function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onFinalUsedManual, onAudioPathChange, micStream, scoringEnabled = true, onExit, clockSkewMs = 0 }: ScoringViewProps) {
   // Slider + timeline
   const [sliderValue, setSliderValue] = useState<number>(50);
   const [displayValue, setDisplayValue] = useState<number>(50);
@@ -152,20 +154,25 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
   const sampleTimerRef = useRef<number | null>(null);
   const lastSampleSecRef = useRef<number>(-1);
   const [avgAll, setAvgAll] = useState<number>(50);
+  const [hasInteracted, setHasInteracted] = useState<boolean>(false);
 
   useEffect(() => {
-    // Reset on mount
+    // Reset only on first mount; do not reset on scoringEnabled toggle or host actions
     setSliderValue(50);
     setDisplayValue(50);
     setScorePoints([]);
-    // Align visual timeline start to server time to match host timeline
-    scoringStartRef.current = Date.now() + (Number.isFinite(clockSkewMs) ? clockSkewMs : 0);
+    // Initialize visual timeline start once; keep it stable across mode changes
+    if (scoringStartRef.current == null) {
+      scoringStartRef.current = Date.now() + (Number.isFinite(clockSkewMs) ? clockSkewMs : 0);
+    }
     setRecordSec(0);
     return () => {
       scoringStartRef.current = null;
       setScorePoints([]);
     };
-  }, [clockSkewMs]);
+    // Intentionally run only on mount/unmount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Load saved samples from LocalStorage (to survive reloads) and initialize avgAll
   useEffect(() => {
@@ -177,6 +184,10 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
       const pend = Array.isArray(obj?.pending) ? obj.pending.filter((p) => Number.isFinite(p?.t) && Number.isFinite(p?.v)) : [];
       allPointsRef.current = pts.map((p, i) => ({ t: i, v: Math.max(0, Math.min(100, Math.round(p.v))) })); // normalize for average calc
       pendingRef.current = pend;
+      // If we have restored any points or pending samples, consider interaction started
+      if ((allPointsRef.current.length > 0) || (pendingRef.current.length > 0)) {
+        setHasInteracted(true);
+      }
       // Seed stats
       if (allPointsRef.current.length > 0) {
         const s = allPointsRef.current.reduce((acc, p) => acc + p.v, 0);
@@ -201,9 +212,18 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
     return Math.round(s / scorePoints.length);
   }, [scorePoints]);
   const [customScore, setCustomScore] = useState<string>("");
-  const applyExit = useCallback(async (val: number) => {
+  const applyExit = useCallback(async (val: number, manual: boolean) => {
     const clamped = Math.max(0, Math.min(100, Math.round(val)));
     onFinalScoreChange(clamped);
+    try {
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(`judge:finalChoice:${eventId}:${perfId}`,
+          JSON.stringify({ score: clamped, usedManual: Boolean(manual) })
+        );
+        window.localStorage.setItem(`judge:finalized:${eventId}:${perfId}`, "1");
+      }
+    } catch { /* ignore */ }
+    try { onFinalUsedManual && onFinalUsedManual(Boolean(manual)); } catch { /* noop */ }
     // Stop recording to finalize audio and trigger upload
     try {
       const mr = mediaRecRef.current;
@@ -235,7 +255,7 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
       }
     } catch { /* ignore */ }
     onExit && onExit();
-  }, [onFinalScoreChange, onExit, sampleStorageKey, simpleValuesKey]);
+  }, [onFinalScoreChange, onFinalUsedManual, onExit, sampleStorageKey, simpleValuesKey, eventId, perfId]);
 
   const saveLocal = useCallback(() => {
     try {
@@ -345,7 +365,7 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
 
   // Start per-second sampler
   useEffect(() => {
-    if (!scoringEnabled) return;
+    if (!scoringEnabled || !hasInteracted) return;
     if (sampleTimerRef.current) {
       window.clearInterval(sampleTimerRef.current);
       sampleTimerRef.current = null;
@@ -363,10 +383,11 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
       // Fire-and-forget flush pending on unmount (force to bypass scoringEnabled)
       try { void maybeSendPending(true); } catch { /* ignore */ }
     };
-  }, [scoringEnabled, tickAndQueueSample]);
+  }, [scoringEnabled, hasInteracted, tickAndQueueSample]);
 
   const onSliderChange = useCallback((v: number) => {
     setSliderValue(v);
+    setHasInteracted(true);
   }, []);
 
   // Audio recording and upload
@@ -613,32 +634,36 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
         <h2 className={styles.sectionTitle}>{perfName}</h2>
       </div>
       <div className={styles.sectionBody}>
-        <div style={{ marginBottom: 12 }}>
-          <ScoreTimeline
-            points={scorePoints}
-            nowSec={recordSec}
-            currentValue={displayValue}
-            initial={50}
-            smoothing={0.0}
-          />
-        </div>
-        <div className={styles.sliderRow}>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            step={1}
-            value={sliderValue}
-            onChange={(e) => onSliderChange(Number(e.target.value))}
-            onMouseUp={() => { void sendSingleSample(); }}
-            onTouchEnd={() => { void sendSingleSample(); }}
-            onKeyUp={() => { void sendSingleSample(); }}
-            className={styles.slider}
-            disabled={!scoringEnabled}
-          />
-          <div className={styles.valueBox}>{sliderValue}</div>
-        </div>
-        <div className={styles.hint}>Drag the slider to send samples in real time.</div>
+        {scoringEnabled && (
+          <>
+            <div style={{ marginBottom: 12 }}>
+              <ScoreTimeline
+                points={scorePoints}
+                nowSec={recordSec}
+                currentValue={displayValue}
+                initial={50}
+                smoothing={0.0}
+              />
+            </div>
+            <div className={styles.sliderRow}>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={sliderValue}
+                onChange={(e) => onSliderChange(Number(e.target.value))}
+                onMouseUp={() => { void sendSingleSample(); }}
+                onTouchEnd={() => { void sendSingleSample(); }}
+                onKeyUp={() => { void sendSingleSample(); }}
+                className={styles.slider}
+                disabled={!scoringEnabled}
+              />
+              <div className={styles.valueBox}>{sliderValue}</div>
+            </div>
+            <div className={styles.hint}>Drag the slider to send samples in real time.</div>
+          </>
+        )}
 
         <div className={styles.audioSection}>
           <div className={styles.controlsRow}>
@@ -661,7 +686,7 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
               </div>
             </div>
             {!scoringEnabled && (
-              <button className={styles.btnDanger} onClick={() => setExitOpen(true)} disabled={!perfId}>EXIT PERFORMANCE</button>
+              <button className={styles.btnDanger} onClick={() => setExitOpen(true)} disabled={!perfId}>Exit Evaluation</button>
             )}
           </div>
           {uploadProgress > 0 && (
@@ -677,12 +702,12 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
         {exitOpen && (
           <div className={styles.overlay}>
             <div className={styles.countdownBox} style={{ maxWidth: 420 }}>
-              <div className={styles.countdownLabel}>Confirm final score</div>
+              <div className={styles.countdownLabel}>Manual Input</div>
               <div style={{ marginTop: 10, color: 'var(--text)' }}>
                 Based on the performance graphical information, your score is <strong>{avgAll}</strong>.
               </div>
               <div style={{ marginTop: 8, color: 'var(--muted)', fontSize: 13 }}>You may accept this score or enter your own.</div>
-              <div style={{ display: 'flex', gap: 8, marginTop: 12, alignItems: 'center' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 8, marginTop: 12, alignItems: 'center' }}>
                 <input
                   type="number"
                   min={0}
@@ -691,10 +716,21 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onAudioPat
                   value={customScore}
                   onChange={(e) => setCustomScore(e.target.value)}
                   className={styles.valueBox}
-                  style={{ width: 160 }}
                 />
-                <button className={styles.btn} onClick={() => applyExit(avgAll)}>Use suggested</button>
-                <button className={styles.btnDanger} onClick={() => applyExit(customScore.trim() === '' ? avgScore : Number(customScore))}>Submit</button>
+                <button
+                  className={styles.btnDanger}
+                  disabled={customScore.trim() === '' || !Number.isFinite(Number(customScore))}
+                  onClick={() => {
+                    const s = customScore.trim();
+                    if (s === '') return;
+                    const n = Number(s);
+                    if (!Number.isFinite(n)) return;
+                    applyExit(n, true);
+                  }}
+                >Submit</button>
+              </div>
+              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                <button className={styles.btn} onClick={() => applyExit(avgAll, false)}>Use Suggestion</button>
                 <button className={styles.btn} onClick={() => setExitOpen(false)}>Cancel</button>
               </div>
             </div>
@@ -839,6 +875,21 @@ export default function JudgePage() {
     setSkew(serverNow);
     const inProg = perfs.find((p) => p.status === "In Progress");
     if (inProg) {
+      // If judge finalized this performance, go directly to Summary after reload
+      try {
+        const finalized = typeof window !== "undefined"
+          ? (window.localStorage.getItem(`judge:finalized:${eventId}:${inProg.id}`)
+            || window.localStorage.getItem(`judge:completed:${eventId}:${inProg.id}`))
+          : null;
+        if (finalized) {
+          setActivePerfId(inProg.id);
+          lastScoredPerfIdRef.current = inProg.id;
+          try { if (typeof window !== "undefined") sessionStorage.setItem(storageKey, inProg.id); } catch {}
+          setMode("summary");
+          setCountdownMs(0);
+          return;
+        }
+      } catch { /* ignore */ }
       const startedAtMs = toMillis((inProg as Performance).startedAt);
       const nowSkewed = Date.now() + skewRef.current;
       // Countdown strictly to startedAt (no artificial delay)
@@ -940,6 +991,7 @@ export default function JudgePage() {
   // Lifted results from ScoringView
   const [lastScore, setLastScore] = useState<number | null>(null);
   const [lastAudioPath, setLastAudioPath] = useState<string | null>(null);
+  const [usedManual, setUsedManual] = useState<boolean>(false);
 
   // Reset lifted values at the start of each scoring session
   useEffect(() => {
@@ -964,20 +1016,40 @@ export default function JudgePage() {
     setSubmitBusy(true);
     setSubmitError(null);
     try {
-      // Scores are computed from samples; submit only comment/audio metadata
-      const body: ScoreSubmitRequest = {};
+      // Always submit judge's chosen score (manual or suggestion); fallback to LocalStorage after reload
+      let chosenScore: number | null = (typeof lastScore === 'number' ? lastScore : null);
+      try {
+        if ((chosenScore === null || !Number.isFinite(chosenScore)) && typeof window !== 'undefined') {
+          const raw = window.localStorage.getItem(`judge:finalChoice:${eventId}:${perfId}`);
+          if (raw) {
+            const o = JSON.parse(raw) as any;
+            if (typeof o.score === 'number' && Number.isFinite(o.score)) chosenScore = o.score;
+          }
+        }
+      } catch { /* ignore */ }
+      const body: ScoreSubmitRequest = (typeof chosenScore === 'number')
+        ? { items: [{ categoryId: assignedCategory.id, score: Math.max(0, Math.min(100, Math.round(chosenScore))) }] }
+        : {};
       if (withAudio && audioPath) {
         body.audio = {path: audioPath};
       }
       await submitPerformanceScores(eventId, perfId, body);
       submittedSetRef.current.add(key);
       setSubmitOk(true);
+      // Mark completed only after audio submit succeeds (withAudio path)
+      if (withAudio) {
+        try {
+          if (typeof window !== "undefined") {
+            window.localStorage.setItem(`judge:completed:${eventId}:${perfId}`, "1");
+          }
+        } catch { /* ignore */ }
+      }
     } catch (e) {
       setSubmitError(e instanceof Error ? e.message : "Failed to submit score");
     } finally {
       setSubmitBusy(false);
     }
-  }, [assignedCategory, eventId, keyFor]);
+  }, [assignedCategory, eventId, keyFor, usedManual, lastScore]);
 
   // Autosave numeric score removed: evaluation totals are computed from per-second samples
 
@@ -998,12 +1070,7 @@ export default function JudgePage() {
     }
   }, [mode, lastAudioPath, doSubmit]);
 
-  // Auto-return from SummaryView back to waiting after a short delay
-  useEffect(() => {
-    if (mode !== "summary") return;
-    const t = window.setTimeout(() => setMode("waiting"), 2500);
-    return () => window.clearTimeout(t);
-  }, [mode]);
+  // Keep SummaryView visible until user navigates away (no auto-return)
 
   // Sort performances by scheduled time (HH:MM, ISO, or Firestore Timestamp)
   const sortedPerformances = useMemo(() => {
@@ -1053,33 +1120,25 @@ export default function JudgePage() {
           />
         )}
 
-        {mode === "scoring" && activePerf && (
-          <ScoringView
-            key={`${mode}:${activePerfId || '-'}`}
-            eventId={eventId}
-            perfId={activePerf.id}
-            perfName={activePerf.name || 'Active performance'}
-            onFinalScoreChange={setLastScore}
-            onAudioPathChange={setLastAudioPath}
-            micStream={micStreamRef.current}
-            scoringEnabled={true}
-            clockSkewMs={skewRef.current}
-          />
-        )}
-
-        {mode === "commenting" && activePerf && (
-          <ScoringView
-            key={`${mode}:${activePerfId || '-'}`}
-            eventId={eventId}
-            perfId={activePerf.id}
-            perfName={activePerf.name || 'Active performance'}
-            onFinalScoreChange={setLastScore}
-            onAudioPathChange={setLastAudioPath}
-            micStream={micStreamRef.current}
-            scoringEnabled={false}
-            clockSkewMs={skewRef.current}
-            onExit={() => setMode('summary')}
-          />
+        {(mode === "scoring" || mode === "commenting") && activePerf && (
+          <div
+            // Override primary accent locally so ScoreTimeline (and related accents) use host-assigned category color
+            style={assignedCategory?.color ? ({ ['--primary' as any]: assignedCategory.color } as any) : undefined}
+          >
+            <ScoringView
+              key={`${activePerfId || '-'}`}
+              eventId={eventId}
+              perfId={activePerf.id}
+              perfName={activePerf.name || 'Active performance'}
+              onFinalScoreChange={setLastScore}
+              onFinalUsedManual={setUsedManual}
+              onAudioPathChange={setLastAudioPath}
+              micStream={micStreamRef.current}
+              scoringEnabled={mode === 'scoring'}
+              clockSkewMs={skewRef.current}
+              onExit={() => setMode('summary')}
+            />
+          </div>
         )}
 
         {mode === "summary" && (

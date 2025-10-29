@@ -22,16 +22,22 @@ export type EventsViewProps = {
   onOpenAdminById?: () => void;
   onOpenAdminResults?: (id: string) => void;
   onCreateEvent?: () => void;
+  onLogout?: () => void;
 };
 
 export default function EventsView(props: EventsViewProps) {
-  const {eventId, error, loading, items, onEventIdChange, onOpenById, onOpenItem, isHost, onOpenAdminById, onOpenAdminResults, onCreateEvent} = props;
+  const {eventId, error, loading, items, onEventIdChange, onOpenById, onOpenItem, isHost, onOpenAdminById, onOpenAdminResults, onCreateEvent, onLogout} = props;
 
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <h1 className={styles.title}>Events</h1>
-        <p className={styles.subtitle}>Events list and host actions.</p>
+        <div>
+          <h1 className={styles.title}>Events</h1>
+          <p className={styles.subtitle}>Events list and host actions.</p>
+        </div>
+        {onLogout && (
+          <Button variant="ghost" onClick={onLogout}>Logout</Button>
+        )}
       </header>
 
       {error && <div className={styles.error} role="alert" aria-live="assertive">{error}</div>}

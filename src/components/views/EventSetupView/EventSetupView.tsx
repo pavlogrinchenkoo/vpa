@@ -115,6 +115,24 @@ export default function EventSetupView(props: EventSetupViewProps) {
   const [statusText, setStatusText] = useState<string | null>(null);
   const [resetPwdInput, setResetPwdInput] = useState("");
   const [resetPwdLoading, setResetPwdLoading] = useState(false);
+  // Floating CTA visibility when sticky CTA is out of viewport
+  const finishCtaRef = useRef<HTMLDivElement | null>(null);
+  const [showFloatCta, setShowFloatCta] = useState(false);
+  React.useEffect(() => {
+    const el = finishCtaRef.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        const e = entries[0];
+        // Show floating CTA until original CTA is fully visible WITH extra 16px inside viewport
+        // rootMargin with negative bottom shrinks the root by 16px, so full intersection means CTA is 16px above bottom
+        setShowFloatCta(!(e.isIntersecting && e.intersectionRatio >= 1));
+      },
+      { threshold: [1], rootMargin: "0px 0px -16px 0px" }
+    );
+    obs.observe(el);
+    return () => { try { obs.disconnect(); } catch { /* noop */ } };
+  }, [finishCtaRef]);
   const editingPerf = React.useMemo(() => props.performances.find(p => p.id === props.perfEditingId) || null, [props.performances, props.perfEditingId]);
   if (props.loading) {
     return <Loader text="Checking access"/>;
@@ -649,7 +667,7 @@ export default function EventSetupView(props: EventSetupViewProps) {
 
       {/* Finish setup */}
       {props.eventId && (
-        <section className={styles.section}>
+        <section className={`${styles.section} ${styles.sectionAllowSticky}`}>
           <div className={styles.sectionHeader}>
             <h2 className={styles.sectionTitle}>{finishTitle}</h2>
             <p className={styles.sectionNote}>{finishNote}</p>
@@ -658,13 +676,21 @@ export default function EventSetupView(props: EventSetupViewProps) {
             {!props.canFinish && props.finishDisabledReason && (
               <div className={styles.error} role="alert" aria-live="assertive">{props.finishDisabledReason}</div>
             )}
-            <div className={styles.actions}>
+            <div ref={finishCtaRef} className={`${styles.actions} ${styles.actionsSticky}`}>
               <Button type="button" onClick={props.onFinish} disabled={!props.canFinish}>
                 {finishCta}
               </Button>
             </div>
           </div>
         </section>
+      )}
+
+      {showFloatCta && (
+        <div className={styles.actionsFloat}>
+          <Button type="button" onClick={props.onFinish} disabled={!props.canFinish}>
+            {finishCta}
+          </Button>
+        </div>
       )}
     </div>
   );

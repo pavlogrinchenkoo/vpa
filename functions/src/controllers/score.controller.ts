@@ -7,7 +7,7 @@ import {CategoryModel} from "../models/categories.js";
 import {EventModel} from "../models/events.js";
 import {PerformanceModel} from "../models/performances.js";
 
-// Accept comment/audio only; items are deprecated and ignored if present
+// Accept judge-chosen numeric items (per assigned category), optional comment and audio
 const scoreInputSchema = z.object({
   items: z.array(
     z.object({
@@ -47,15 +47,23 @@ export class ScoreController {
       if (!perf) throw new AppError("Performance not found", 404, "PERFORMANCE_NOT_FOUND");
 
       // Validate input
-      const {comment, audio} = scoreInputSchema.parse(req.body || {});
+      const {items, comment, audio} = scoreInputSchema.parse(req.body || {});
 
-      // Ensure judge has at least one assigned category in this event
+      // Ensure judge has at least one assigned category in this event and items (if provided) match those categories
       const cats = await this.categoryModel.list(eventId);
-      const assigned = cats.some((c) => c.judgeId === judgeUid);
-      if (!assigned) throw new AppError("You are not an assigned judge for this event", 403, "NOT_ASSIGNED_JUDGE");
+      const myCats = cats.filter((c) => c.judgeId === judgeUid);
+      if (myCats.length === 0) throw new AppError("You are not an assigned judge for this event", 403, "NOT_ASSIGNED_JUDGE");
+      if (items && items.length > 0) {
+        const allowed = new Set(myCats.map((c) => c.id!));
+        for (const it of items) {
+          if (!allowed.has(it.categoryId)) {
+            throw new AppError("You can only submit scores for your assigned category", 403, "INVALID_CATEGORY_FOR_JUDGE");
+          }
+        }
+      }
 
-      // Store only comment/audio (scores are computed from samples)
-      const saved = await this.scoreModel.upsert(eventId, performanceId, judgeUid, {items: [], comment, audio});
+      // Persist judge-chosen numeric items (if provided), plus optional comment/audio
+      const saved = await this.scoreModel.upsert(eventId, performanceId, judgeUid, {items: items ?? [], comment, audio});
       res.status(200).json(saved);
     },
     createValidationOptions(

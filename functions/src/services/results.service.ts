@@ -7,6 +7,7 @@ import {LeaderboardModel} from "../models/leaderboard.model.js";
 import {PerformanceModel} from "../models/performances.js";
 import {EventModel} from "../models/events.js";
 import {UserModel} from "../models/users.js";
+import {ScoreModel} from "../models/scores.js";
 import type {PerformanceResultDoc, ResultCategoryEntry, LeaderboardDoc} from "../types/results.js";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -18,6 +19,7 @@ export class ResultsService {
   private userModel = new UserModel();
   private resultsModel = new ResultsModel();
   private leaderboardModel = new LeaderboardModel();
+  private scoreModel = new ScoreModel();
 
   // Compute materialized results for a single performance
   async computePerformanceResults(eventId: string, performanceId: string): Promise<({id: string} & PerformanceResultDoc)> {
@@ -45,9 +47,9 @@ export class ResultsService {
       }
       const catsWeighted = categories.map((c) => ({...c, weight: c.weight / sumW}));
 
-      // Build per-category aggregation across assigned judges using samples (per-second average)
+      // Build per-category aggregation using judge-chosen items when present; otherwise fallback to samples
       type Pt = { t: number; v: number };
-      const perCatAgg = new Map<string, {sum: number; count: number}>();
+      const perCatSamplesAgg = new Map<string, {sum: number; count: number}>();
       const judgeUids = new Set<string>();
       // Resolve startedAtMs to map absolute sample timestamps to seconds
       const startedAtMs = (perfDoc && (perfDoc as any).startedAt && typeof (perfDoc as any).startedAt.toMillis === "function")
@@ -79,8 +81,8 @@ export class ResultsService {
         const vals = Array.from(bySec.values()).map((x) => x.v);
         if (vals.length === 0) continue;
         const avg = vals.reduce((acc, v) => acc + Math.max(0, Math.min(100, v)), 0) / vals.length;
-        const agg = perCatAgg.get(cat.id) || { sum: 0, count: 0 };
-        perCatAgg.set(cat.id, { sum: agg.sum + avg, count: agg.count + 1 });
+        const agg = perCatSamplesAgg.get(cat.id) || { sum: 0, count: 0 };
+        perCatSamplesAgg.set(cat.id, { sum: agg.sum + avg, count: agg.count + 1 });
       }
 
       // Optional judgeName enrichment (best-effort)
@@ -94,14 +96,30 @@ export class ResultsService {
         );
       }
 
-      // Build categories entries per judge-category for materialized doc (using samples average)
+      // Load persisted judge-chosen numeric items (final scores)
+      const allScores = await this.scoreModel.listAll(eventId, performanceId);
+      const perCatChosen = new Map<string, { sum: number; count: number }>();
+      for (const s of allScores) {
+        if (!Array.isArray(s.items)) continue;
+        for (const it of s.items) {
+          const cur = perCatChosen.get(it.categoryId) || { sum: 0, count: 0 };
+          const clamped = Math.max(0, Math.min(100, it.score));
+          perCatChosen.set(it.categoryId, { sum: cur.sum + clamped, count: cur.count + 1 });
+        }
+      }
+
+      // Build categories entries per judge-category for materialized doc
       const resultEntries: ResultCategoryEntry[] = [];
       for (const cat of catsWeighted) {
         const judgeUid = (cat as { judgeId?: string | null }).judgeId || null;
         if (!judgeUid) continue;
-        const agg = perCatAgg.get(cat.id);
-        if (!agg || agg.count === 0) continue;
-        const avg = agg.sum / agg.count;
+        // Prefer judge-chosen items; fallback to samples average
+        const chosen = perCatChosen.get(cat.id);
+        const fromItems = (chosen && chosen.count > 0) ? (chosen.sum / chosen.count) : null;
+        const agg = perCatSamplesAgg.get(cat.id);
+        const fromSamples = (agg && agg.count > 0) ? (agg.sum / agg.count) : null;
+        const finalScore = (fromItems !== null ? fromItems : (fromSamples !== null ? fromSamples : null));
+        if (finalScore === null) continue; // no data for this category
         resultEntries.push({
           categoryId: cat.id,
           categoryName: cat.name,
@@ -111,17 +129,20 @@ export class ResultsService {
           judgeId: judgeUid,
           judgeName: judgeNames.get(judgeUid) ?? null,
           judgeDisplayName: judgeNames.get(judgeUid) ?? null,
-          score: round2(Math.max(0, Math.min(100, avg))),
+          score: round2(Math.max(0, Math.min(100, finalScore))),
         });
       }
 
-      // Compute per-category average and overall weighted total
+      // Compute overall weighted total from the same final per-category scores
       let total = 0;
       for (const cat of catsWeighted) {
-        const agg = perCatAgg.get(cat.id);
-        if (!agg || agg.count === 0) continue; // missing scores for this category
-        const avg = agg.sum / agg.count;
-        total += avg * cat.weight;
+        const chosen = perCatChosen.get(cat.id);
+        const fromItems = (chosen && chosen.count > 0) ? (chosen.sum / chosen.count) : null;
+        const agg = perCatSamplesAgg.get(cat.id);
+        const fromSamples = (agg && agg.count > 0) ? (agg.sum / agg.count) : null;
+        const finalScore = (fromItems !== null ? fromItems : (fromSamples !== null ? fromSamples : null));
+        if (finalScore === null) continue;
+        total += finalScore * cat.weight;
       }
       total = round2(total);
 
@@ -135,10 +156,13 @@ export class ResultsService {
         for (const c of catsWeighted) {
           const blkId = (c as unknown as {blockId?: string}).blockId;
           if (!blkId) continue;
-          const agg = perCatAgg.get(c.id);
-          if (!agg || agg.count === 0) continue;
-          const avg = agg.sum / agg.count;
-          const contrib = avg * c.weight;
+          const chosen = perCatChosen.get(c.id);
+          const fromItems = (chosen && chosen.count > 0) ? (chosen.sum / chosen.count) : null;
+          const agg = perCatSamplesAgg.get(c.id);
+          const fromSamples = (agg && agg.count > 0) ? (agg.sum / agg.count) : null;
+          const finalScore = (fromItems !== null ? fromItems : (fromSamples !== null ? fromSamples : null));
+          if (finalScore === null) continue;
+          const contrib = finalScore * c.weight;
           totals[blkId] = (totals[blkId] || 0) + contrib;
         }
         const rounded: Record<string, number> = {};

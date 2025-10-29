@@ -6,6 +6,7 @@ import { listEvents, type EventSummary } from "@/api/events.request";
 import { useToast } from "@/components/toast/ToastProvider";
 import EventsView from "./EventsView";
 import { getMe } from "@/api/users.request";
+import { clearAuth } from "@/api/auth.request";
 
 export default function EventsLandingPage() {
   const router = useRouter();
@@ -62,6 +63,14 @@ export default function EventsLandingPage() {
     router.push("/events/create");
   };
 
+  const onLogout = () => {
+    try {
+      clearAuth();
+    } finally {
+      router.replace("/login");
+    }
+  };
+
   return (
     <EventsView
       eventId={eventId}
@@ -75,6 +84,7 @@ export default function EventsLandingPage() {
       onOpenAdminById={openAdminById}
       onOpenAdminResults={openAdminForItem}
       onCreateEvent={isHost ? onCreateEvent : undefined}
+      onLogout={onLogout}
     />
   );
 }

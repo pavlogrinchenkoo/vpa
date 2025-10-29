@@ -16,8 +16,13 @@
   border: 1px solid var(--border);
   border-radius: 18px;
   box-shadow: 0 8px 24px rgba(0,0,0,.06);
-  overflow: hidden;
+  overflow: hidden; /* default: clip inner content */
   position: relative;
+}
+
+/* Use on sections that must allow position: sticky descendants */
+.sectionAllowSticky {
+  overflow: visible;
 }
 .sectionHeader {
   padding: 16px 18px;
@@ -73,6 +78,31 @@
   color: var(--text); font-size: 14px;
 }
 .actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* Sticky action bar: keeps CTA near bottom of viewport with 16px offset while scrolling,
+   but remains in normal flow when scrolled to its natural position */
+.actionsSticky {
+  position: sticky;
+  bottom: 16px; /* 16px from bottom of viewport */
+  z-index: 2; /* ensure above section background */
+}
+
+/* Floating fallback shown when original CTA is out of viewport */
+.actionsFloat {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 16px;
+  padding-inline: 20px 39px; /* left stays 20px, right gets +16px (36px total) */
+  display: flex;
+  justify-content: flex-end;
+  z-index: 50;
+  pointer-events: none; /* allow clicks only on inner controls */
+}
+.actionsFloat :global(button),
+.actionsFloat > * {
+  pointer-events: auto;
+}
 
 /* Alerts */
 .error, .success {

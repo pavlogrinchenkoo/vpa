@@ -230,6 +230,8 @@ export default function CreateEventPage() {
   const [perfVideoUrl, setPerfVideoUrl] = useState("");
   const [perfVideoStart, setPerfVideoStart] = useState<string>("");
   const [perfScheduledAt, setPerfScheduledAt] = useState<string>("");
+  const [perfClassification, setPerfClassification] = useState<string>("");
+  const [perfLocation, setPerfLocation] = useState<string>("");
 
   useEffect(() => {
     if (!eventId) return;
@@ -370,6 +372,8 @@ export default function CreateEventPage() {
     setPerfPassword("");
     // Map existing scheduledAt to HH:MM for <input type="time">
     setPerfScheduledAt(formatScheduledHHMM((p as any).scheduledAt) || "");
+    setPerfClassification(p.classification || "");
+    setPerfLocation(p.location || "");
   };
 
   const onDeletePerformance = async (id: string, name: string) => {
@@ -408,6 +412,8 @@ export default function CreateEventPage() {
           videoStartTs: start,
           // Send HH:MM only
           scheduledAt: sched,
+          classification: perfClassification.trim() ? perfClassification.trim() : null,
+          location: perfLocation.trim() ? perfLocation.trim() : null,
         });
         // Refetch to normalize shapes and resort
         const list = await listPerformances(eventId);
@@ -421,6 +427,8 @@ export default function CreateEventPage() {
           videoStartTs: start,
           // Send HH:MM only
           scheduledAt: sched,
+          classification: perfClassification.trim() ? perfClassification.trim() : null,
+          location: perfLocation.trim() ? perfLocation.trim() : null,
         });
         // Refetch to normalize
         const list = await listPerformances(eventId);
@@ -433,6 +441,8 @@ export default function CreateEventPage() {
       setPerfVideoUrl("");
       setPerfVideoStart("");
       setPerfScheduledAt("");
+      setPerfClassification("");
+      setPerfLocation("");
     } catch (e) {
       const msg = (e as Error).message || "Failed to save performance";
       setPerfError(msg);
@@ -449,6 +459,8 @@ export default function CreateEventPage() {
     setPerfVideoUrl("");
     setPerfVideoStart("");
     setPerfScheduledAt("");
+    setPerfClassification("");
+    setPerfLocation("");
   };
 
   // Finish button validation
@@ -554,6 +566,8 @@ export default function CreateEventPage() {
       perfVideoUrl={perfVideoUrl}
       perfVideoStart={perfVideoStart}
       perfScheduledAt={perfScheduledAt}
+      perfClassification={perfClassification}
+      perfLocation={perfLocation}
       onEditPerformance={onEditPerformance}
       onDeletePerformance={onDeletePerformance}
       onPerformanceSubmit={onPerformanceSubmit}
@@ -562,6 +576,8 @@ export default function CreateEventPage() {
       onPerfVideoUrl={setPerfVideoUrl}
       onPerfVideoStart={setPerfVideoStart}
       onPerfScheduledAt={setPerfScheduledAt}
+      onPerfClassification={setPerfClassification}
+      onPerfLocation={setPerfLocation}
       onCancelPerformanceEdit={onCancelPerformanceEdit}
     />
   );
