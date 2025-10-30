@@ -362,26 +362,14 @@ export default function ResultsPackagePage() {
 
   const series = useMemo(() => {
     if (!timeline) return [];
-    const order: string[] = [];
-    if (selectedJudge) order.push(selectedJudge);
-    timeline.judges.forEach((j) => {
-      if (j.judgeId !== selectedJudge && visible[j.judgeId]) order.push(j.judgeId);
-    });
-    const withSamples = timeline.judges.filter((j) => (j.samples || []).length > 0);
-    withSamples.forEach((j) => {
-      if (!order.includes(j.judgeId)) order.push(j.judgeId);
-    });
-    const chosen = Array.from(new Set(order)).slice(0, 2);
-    return chosen.map((id) => {
-      const j = timeline.judges.find((x) => x.judgeId === id)!;
-      return {
-        label: j.judgeDisplayName || id,
-        color: j.color || DEFAULT_COLOR,
-        points: (j.samples || []).map((s) => ({ t: (s.t || 0) / 1000, v: s.v })),
-        visible: true,
-      };
-    });
-  }, [timeline, selectedJudge, visible]);
+    // Show ALL judges' timelines at once (no limit to 2)
+    return timeline.judges.map((j) => ({
+      label: j.judgeDisplayName || j.judgeId,
+      color: j.color || DEFAULT_COLOR,
+      points: (j.samples || []).map((s) => ({ t: (s.t || 0) / 1000, v: s.v })),
+      visible: true,
+    }));
+  }, [timeline]);
 
   const headerMeta = useMemo(() => {
     if (!summary) return null;

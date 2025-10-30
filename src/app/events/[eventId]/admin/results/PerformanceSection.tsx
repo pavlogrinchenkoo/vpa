@@ -46,9 +46,11 @@ export default function PerformanceSection({ eventId, selectedPerfId, setSelecte
   const [_resultError, setResultError] = useState<string | null>(null);
 
   // Graph state
-  const [showGraph, setShowGraph] = useState<boolean>(false);
-  // Multi-series (per source label/color), absolute time along X
-  const [graphSeries, setGraphSeries] = useState<Array<{ label: string; color: string; points: { t: number; v: number }[] }>>([]);
+  const [showGraph, setShowGraph] = useState<boolean>(true);
+  // Multi-series (per source label/color/category), absolute time along X
+  const [graphSeries, setGraphSeries] = useState<Array<{ categoryId: string; label: string; color: string; points: { t: number; v: number }[]; visible?: boolean }>>([]);
+  // Legend visibility map by categoryId (default: all ON)
+  const [legendVis, setLegendVis] = useState<Record<string, boolean>>({});
   const xMax = useMemo(() => {
     let m = 0;
     for (const s of graphSeries) {
@@ -129,8 +131,23 @@ export default function PerformanceSection({ eventId, selectedPerfId, setSelecte
       try {
         const resp = await getPerformanceSamples(eventId, selectedPerfId);
         if (!alive) return;
-        const series = (resp?.series || []).map((s) => ({ label: s.label, color: s.color, points: s.points || [] }));
-        setGraphSeries(series);
+        const incoming = (resp?.series || []).map((s) => ({ categoryId: s.categoryId, label: s.label, color: s.color, points: s.points || [] }));
+        // Ensure every judge/category from the result is represented even if no samples (empty points)
+        const rows = (result?.categories || []);
+        const have = new Set(incoming.map((s) => s.categoryId));
+        const filled = incoming.slice();
+        for (const r of rows) {
+          if (!have.has(r.categoryId)) {
+            const lab = r.judgeDisplayName || r.judgeName || r.categoryName || r.judgeId || r.categoryId;
+            filled.push({ categoryId: r.categoryId, label: lab, color: r.color, points: [] });
+          }
+        }
+        // Merge visibility: keep existing state, default new categories to true
+        const mergedVis: Record<string, boolean> = { ...legendVis };
+        for (const s of filled) if (!(s.categoryId in mergedVis)) mergedVis[s.categoryId] = true;
+        const withVis = filled.map((s) => ({ ...s, visible: mergedVis[s.categoryId] !== false }));
+        setLegendVis(mergedVis);
+        setGraphSeries(withVis);
       } catch {
         // ignore
       }
@@ -149,7 +166,7 @@ export default function PerformanceSection({ eventId, selectedPerfId, setSelecte
       alive = false;
       if (timer) window.clearTimeout(timer);
     };
-  }, [eventId, selectedPerfId, showGraph]);
+  }, [eventId, selectedPerfId, showGraph, legendVis]);
 
   const perfMap = useMemo(() => {
     const m = new Map<string, Performance>();
@@ -293,14 +310,36 @@ export default function PerformanceSection({ eventId, selectedPerfId, setSelecte
           </label>
           {showGraph && (
             <div className={styles.chartBox}>
+              {/* Legend toggles (default all ON) */}
+              {graphSeries.length > 0 && (
+                <div className={styles.badges} style={{ marginBottom: 8 }}>
+                  {graphSeries.map((s) => (
+                    <button
+                      key={s.categoryId}
+                      className={styles.button}
+                      onClick={() => setLegendVis((m) => ({ ...m, [s.categoryId]: !(m[s.categoryId] !== false) }))}
+                      type="button"
+                      title={legendVis[s.categoryId] === false ? `Show ${s.label}` : `Hide ${s.label}`}
+                      style={{
+                        opacity: legendVis[s.categoryId] === false ? 0.5 : 1,
+                        display: 'inline-flex', alignItems: 'center', gap: 8,
+                      }}
+                    >
+                      <span className={styles.colorDot} style={{ background: s.color }} />
+                      <span>{s.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               <ScoreTimeline
                 title="All judge samples"
-                series={graphSeries}
+                series={graphSeries.map((s) => ({ label: s.label, color: s.color, points: s.points, visible: legendVis[s.categoryId] !== false }))}
                 xMode="absolute"
                 xMax={xMax}
                 hideCursorLine
                 hideHeadTime
                 smoothing={0.35}
+                hideLegend={true}
               />
             </div>
           )}

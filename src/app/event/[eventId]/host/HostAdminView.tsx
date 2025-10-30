@@ -103,11 +103,31 @@ export default function HostAdminView(props: HostAdminViewProps) {
     const id = window.setInterval(() => setNowTick((x) => x + 1), 1000);
     return () => window.clearInterval(id);
   }, []);
+  // Force-pause flag toggled when host ends evaluation (comments-only mode)
+  const [forcePaused, setForcePaused] = React.useState(false);
+  // Reset force pause when active performance changes
+  React.useEffect(() => { setForcePaused(false); }, [activePerfForChart?.id]);
   const nowSec = React.useMemo(() => {
     if (!startedAtMs) return 0;
     const serverNow = Date.now() - clockSkewMsRef.current;
     return Math.max(0, Math.floor((serverNow - startedAtMs) / 1000));
   }, [startedAtMs, nowTick]);
+
+  // Pause graph time when performance is not In Progress OR scoring is disabled (comments-only mode)
+  const isPaused = React.useMemo(() => {
+    if (!activePerfForChart) return false;
+    if (activePerfForChart.status !== "In Progress") return true;
+    if (activePerfForChart.scoringEnabled === false) return true;
+    if (forcePaused) return true;
+    return false;
+  }, [activePerfForChart, forcePaused]);
+  const lastNowSecRef = React.useRef(0);
+  React.useEffect(() => {
+    if (!isPaused) {
+      lastNowSecRef.current = nowSec;
+    }
+  }, [isPaused, nowSec]);
+  const displayNowSec = isPaused ? lastNowSecRef.current : nowSec;
 
   React.useEffect(() => {
     if (!eventId || !activePerfForChart) {
@@ -258,12 +278,12 @@ export default function HostAdminView(props: HostAdminViewProps) {
                 <div style={{ marginBottom: 12 }}>
                   <ScoreTimeline
                     series={Array.from(seriesMap.values()).map((s) => ({ label: s.label, color: s.color, points: s.points }))}
-                    nowSec={nowSec}
+                    nowSec={displayNowSec}
                     windowSec={120}
                     min={0}
                     max={100}
                     smoothing={0.0}
-                    title="Judges timeline"
+                    title={isPaused ? (activePerfForChart?.scoringEnabled === false ? "Judges timeline (comments only — paused)" : "Judges timeline (paused)") : "Judges timeline"}
                   />
                   {/* Judge statuses under the chart (color-coded by category color) */}
                   <div className={styles.judgeStatuses}>
@@ -288,7 +308,11 @@ export default function HostAdminView(props: HostAdminViewProps) {
                 selectedId={selectedPerfId}
                 onStart={(perfId, opts) => onStartPerformance(perfId, opts)}
                 onEnd={onEndPerformance}
-                onEndEvaluation={onEndEvaluation}
+                onEndEvaluation={async (perfId) => {
+                  // Immediately freeze the graph for host upon entering comments-only mode
+                  setForcePaused(true);
+                  await onEndEvaluation(perfId);
+                }}
               />
             </div>
           </section>
