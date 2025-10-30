@@ -95,11 +95,33 @@ export default function LeaderboardSection({ eventId, onOpenPerformance }: Leade
     return rows;
   }, [lbRowsFull, clsFilter, search]);
 
+  // Ensure consistent order:
+  // 1) Blocks sorted by their numeric 'order'
+  // 2) Categories ordered by block order, then by category 'orderIndex' within block
+  const blocksSorted = useMemo(() => {
+    return (lbBlocks || []).slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  }, [lbBlocks]);
+
+  const categoriesSorted = useMemo(() => {
+    const all = lbMeta?.categories || [];
+    const byBlock: Array<typeof all> = blocksSorted.map((b) =>
+      all.filter((c) => c.blockId === b.id).slice().sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0))
+    );
+    // Append categories without a block at the end, stable order
+    const unblocked = all.filter((c) => !c.blockId).slice().sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
+    return ([] as typeof all).concat(...byBlock, unblocked);
+  }, [blocksSorted, lbMeta?.categories]);
+
   const catGroups = useMemo(() => {
     const catsAll = lbMeta?.categories || [];
-    const list = lbBlocks || [];
-    return list.map((b) => ({ block: b, cats: catsAll.filter((c) => c.blockId === b.id) }));
-  }, [lbBlocks, lbMeta?.categories]);
+    return blocksSorted.map((b) => ({
+      block: b,
+      cats: catsAll
+        .filter((c) => c.blockId === b.id)
+        .slice()
+        .sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0)),
+    }));
+  }, [blocksSorted, lbMeta?.categories]);
 
   async function onExportExcel() {
     try {
@@ -177,20 +199,20 @@ export default function LeaderboardSection({ eventId, onOpenPerformance }: Leade
                 <tr>
                   <th colSpan={3}></th>
                   {catGroups.map((g) => (g.cats.length > 0 ? <th key={g.block.id} colSpan={g.cats.length}>{g.block.name}</th> : null))}
-                  <th colSpan={(1 + (lbBlocks?.length || 0) + 1)}></th>
+                  <th colSpan={(1 + (blocksSorted?.length || 0) + 1)}></th>
                 </tr>
                 <tr>
                   <th>Place</th>
                   <th>Performance</th>
                   <th>Classification</th>
-                  {(lbMeta?.categories || []).map((cat) => (
+                  {categoriesSorted.map((cat) => (
                     <th key={cat.categoryId} className={styles.thCat} title={cat.categoryName} style={{ borderBottom: `2px solid ${cat.color}` }}>
                       <div>{cat.categoryName}</div>
                       <span className={styles.thSub}>{cat.judgeDisplayName || "—"} • {cat.weightDisplay || ""}</span>
                     </th>
                   ))}
                   <th>Total</th>
-                  {(lbBlocks || []).map((b) => (
+                  {blocksSorted.map((b) => (
                     <th key={`total-${b.id}`}>{b.name}</th>
                   ))}
                   <th></th>
@@ -202,13 +224,13 @@ export default function LeaderboardSection({ eventId, onOpenPerformance }: Leade
                     <td>{row.placeOverall}</td>
                     <td>{row.performanceName}</td>
                     <td>{row.classification || "—"}</td>
-                    {(lbMeta?.categories || []).map((cat) => (
+                    {categoriesSorted.map((cat) => (
                       <td key={`${row.performanceId}-${cat.categoryId}`}>
                         {typeof row.scoresByCategory?.[cat.categoryId] === "number" ? formatScore(row.scoresByCategory![cat.categoryId]) : "—"}
                       </td>
                     ))}
                     <td>{formatScore(row.total)}</td>
-                    {(lbBlocks || []).map((b) => {
+                    {blocksSorted.map((b) => {
                       const val = typeof row.blocks?.[b.id] === "number" ? (row.blocks![b.id] as number) : null;
                       const place = typeof (row as any).blockPlaces?.[b.id] === "number" ? ((row as any).blockPlaces[b.id] as number) : null;
                       return (
@@ -235,19 +257,19 @@ export default function LeaderboardSection({ eventId, onOpenPerformance }: Leade
                       <tr>
                         <th colSpan={2}></th>
                         {catGroups.map((g) => (g.cats.length > 0 ? <th key={g.block.id} colSpan={g.cats.length}>{g.block.name}</th> : null))}
-                        <th colSpan={(1 + (lbBlocks?.length || 0) + 1)}></th>
+                        <th colSpan={(1 + (blocksSorted?.length || 0) + 1)}></th>
                       </tr>
                       <tr>
                         <th>Place</th>
                         <th>Performance</th>
-                        {(lbMeta?.categories || []).map((cat) => (
+                        {categoriesSorted.map((cat) => (
                           <th key={cat.categoryId} className={styles.thCat} title={cat.categoryName} style={{ borderBottom: `2px solid ${cat.color}` }}>
                             <div>{cat.categoryName}</div>
                             <span className={styles.thSub}>{cat.judgeDisplayName || "—"} • {cat.weightDisplay || ""}</span>
                           </th>
                         ))}
                         <th>Total</th>
-                        {(lbBlocks || []).map((b) => (
+                        {blocksSorted.map((b) => (
                           <th key={`total2-${b.id}`}>{b.name}</th>
                         ))}
                         <th></th>
@@ -258,13 +280,13 @@ export default function LeaderboardSection({ eventId, onOpenPerformance }: Leade
                         <tr key={row.performanceId} onClick={() => onOpenPerformance(row.performanceId)} className={styles.clickable}>
                           <td>{row.placeInClass ?? "—"}</td>
                           <td>{row.performanceName}</td>
-                          {(lbMeta?.categories || []).map((cat) => (
+                          {categoriesSorted.map((cat) => (
                             <td key={`${row.performanceId}-${cat.categoryId}`}>
                               {typeof row.scoresByCategory?.[cat.categoryId] === "number" ? formatScore(row.scoresByCategory![cat.categoryId]) : "—"}
                             </td>
                           ))}
                           <td>{formatScore(row.total)}</td>
-                          {(lbBlocks || []).map((b) => {
+                          {blocksSorted.map((b) => {
                             const val = typeof row.blocks?.[b.id] === "number" ? (row.blocks![b.id] as number) : null;
                             const place = typeof (row as any).blockPlaces?.[b.id] === "number" ? ((row as any).blockPlaces[b.id] as number) : null;
                             return (

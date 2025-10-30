@@ -357,7 +357,9 @@ export default function EventSetupView(props: EventSetupViewProps) {
                       </div>
                       <div
                         className={styles.listColSmall}>{typeof c.weight === 'number' ? Math.round(c.weight * 100) + '%' : '—'}</div>
-                      <div className={styles.listColJudge}>{(c as any).judgeEmail || '—'}</div>
+                      <div className={styles.listColJudge}>
+                        {(c as any).judgeEmail || props.judgeEmailByCategory[c.id] || '—'}
+                      </div>
                       <div className={styles.listColSmall}>{(c as any).blockId || '—'}</div>
                       <div className={styles.listColActions}>
                         <Button variant="ghost" onClick={() => props.onEditCategory(c)}>Edit</Button>

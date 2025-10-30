@@ -38,6 +38,10 @@ export default function ResultsPackagePage() {
   const [visible, setVisible] = useState<Record<string, boolean>>({});
   const [unsupportedAudio, setUnsupportedAudio] = useState<Record<string, boolean>>({});
   const [snapRev, setSnapRev] = useState(0);
+  const [scrubbing, setScrubbing] = useState(false);
+  const scrubWasPlayingRef = useRef(false);
+  const [videoDuration, setVideoDuration] = useState<number | null>(null);
+  const [videoMuted, setVideoMuted] = useState(true);
   const refreshOnceRef = useRef(false);
   // Judge meta for labels: category name by judgeId, and judge email by judgeId
   const [categoryNameByJudgeId, setCategoryNameByJudgeId] = useState<Record<string, string>>({});
@@ -88,6 +92,10 @@ export default function ResultsPackagePage() {
   }, [eventId, performanceId, router]);
 
   const hasVideo = useMemo(() => !!timeline?.timeline.videoUrl, [timeline]);
+  const durationSec = useMemo(
+    () => Math.max(1, Math.floor((timeline?.timeline.durationMs || 0) / 1000)),
+    [timeline]
+  );
 
   function getOffsetMs(judgeId: string) {
     const j = timeline?.judges.find((x) => x.judgeId === judgeId);
@@ -165,51 +173,96 @@ export default function ResultsPackagePage() {
     const onPlay = () => {
       setPlaying(true);
       if (selectedJudge) playSelectedAudio();
+      if (v) jsClockAnchor.current = { startedAtMs: Date.now(), baseNow: Math.max(0, (v.currentTime || 0) - startTs) };
     };
     const onPause = () => {
+      // If video paused because it reached its own end, do not stop master playback
+      const vd = v && Number.isFinite(v.duration) ? v.duration : null;
+      const nearEnd = !!(v && vd !== null && (v.currentTime || 0) >= (vd as number) - 0.02);
+      if (nearEnd) return;
       setPlaying(false);
       pauseAllAudio();
     };
     const onTime = () => {
       if (!v) return;
-      const t = Math.max(0, v.currentTime - startTs);
+      const t = Math.max(0, (v.currentTime || 0) - startTs);
       setNowT(t);
       syncAudioToTime(t);
     };
     const onSeek = () => {
-      onTime();
+      if (!v) return;
+      const t = Math.max(0, (v.currentTime || 0) - startTs);
+      setNowT(t);
+      syncAudioToTime(t);
       setSnapRev((r) => r + 1);
+    };
+    const onEnded = () => {
+      // Do nothing: keep master timeline running; audio continues.
+      // Video will stay at end frame until master window finishes or user seeks back.
+    };
+    const onMeta = () => {
+      if (!v) return;
+      setVideoDuration(Number.isFinite(v.duration) ? v.duration : null);
     };
     v?.addEventListener("play", onPlay);
     v?.addEventListener("pause", onPause);
     v?.addEventListener("timeupdate", onTime);
     v?.addEventListener("seeked", onSeek);
     v?.addEventListener("seeking", onSeek);
+    v?.addEventListener("ended", onEnded);
+    v?.addEventListener("loadedmetadata", onMeta);
+    if (v && Number.isFinite(v.duration)) setVideoDuration(v.duration);
     return () => {
       v?.removeEventListener("play", onPlay);
       v?.removeEventListener("pause", onPause);
       v?.removeEventListener("timeupdate", onTime);
       v?.removeEventListener("seeked", onSeek);
       v?.removeEventListener("seeking", onSeek);
+      v?.removeEventListener("ended", onEnded);
+      v?.removeEventListener("loadedmetadata", onMeta);
     };
   }, [timeline, hasVideo, selectedJudge]);
 
+  // Master clock driving audio-only or after video end. Do not force video currentTime during normal playback.
   useEffect(() => {
-    if (!timeline || hasVideo) return;
+    if (!timeline) return;
     if (!playing) {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
       return;
     }
-    if (!jsClockAnchor.current) {
-      jsClockAnchor.current = { startedAtMs: Date.now(), baseNow: nowT };
+    if (!jsClockAnchor.current) { jsClockAnchor.current = { startedAtMs: Date.now(), baseNow: nowT }; }
+
+    // If we have video and we are within its media range and not scrubbing, rely on native video clock (timeupdate)
+    if (hasVideo && videoRef.current) {
+      const v = videoRef.current;
+      const startTs = Number(timeline?.timeline.videoStartTs || 0);
+      const target = startTs + nowT;
+      const vd = Number.isFinite(v.duration) ? v.duration : null;
+      const withinVideo = vd !== null && target <= vd - 0.01;
+      if (withinVideo && !scrubbing) {
+        if (rafRef.current) cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+        return;
+      }
     }
     const loop = () => {
       const a = jsClockAnchor.current;
       if (a) {
         const t = a.baseNow + (Date.now() - a.startedAtMs) / 1000;
-        setNowT(Math.max(0, t));
-        syncAudioToTime(Math.max(0, t));
+        const clamped = Math.min(durationSec, Math.max(0, t));
+        setNowT(clamped);
+        syncAudioToTime(clamped);
+        if (clamped >= durationSec - 0.01) {
+          setPlaying(false);
+          pauseAllAudio();
+          if (hasVideo && videoRef.current) {
+            try { videoRef.current.pause(); } catch {}
+          }
+          if (rafRef.current) cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+          return;
+        }
       }
       rafRef.current = requestAnimationFrame(loop);
     };
@@ -218,7 +271,64 @@ export default function ResultsPackagePage() {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     };
-  }, [timeline, hasVideo, playing, nowT]);
+  }, [timeline, hasVideo, playing, nowT, durationSec, scrubbing]);
+
+  function setMasterTime(t: number) {
+    const clamped = Math.min(durationSec, Math.max(0, t));
+    setNowT(clamped);
+    syncAudioToTime(clamped);
+    if (hasVideo && videoRef.current) {
+      const v = videoRef.current;
+      const startTs = Number(timeline?.timeline.videoStartTs || 0);
+      const target = startTs + clamped;
+      const vd = Number.isFinite(v.duration) ? v.duration : null;
+      if (vd === null || target <= vd - 0.02) {
+        try { v.currentTime = target; } catch {}
+      }
+    }
+  }
+
+  function playMaster() {
+    setPlaying(true);
+    jsClockAnchor.current = { startedAtMs: Date.now(), baseNow: nowT };
+    if (hasVideo && videoRef.current) {
+      const v = videoRef.current;
+      const startTs = Number(timeline?.timeline.videoStartTs || 0);
+      const target = startTs + nowT;
+      const vd = Number.isFinite(v.duration) ? v.duration : null;
+      if (vd === null || target <= vd - 0.02) {
+        try { v.currentTime = target; } catch {}
+        try { void v.play(); } catch {}
+      } else {
+        try { v.pause(); } catch {}
+      }
+    }
+    if (selectedJudge) playSelectedAudio();
+  }
+
+  function pauseMaster() {
+    setPlaying(false);
+    pauseAllAudio();
+    if (videoRef.current) {
+      try { videoRef.current.pause(); } catch {}
+    }
+  }
+
+  // Switch judge audio instantly during playback (only when selection changes)
+  useEffect(() => {
+    if (!timeline) return;
+    pauseAllAudio();
+    if (!selectedJudge) return;
+    const a = audioRefs.current.get(selectedJudge);
+    const desired = Math.max(0, nowT - getOffsetMs(selectedJudge) / 1000);
+    if (a) {
+      try {
+        if (Math.abs(desired - (a.currentTime || 0)) > 0.05) a.currentTime = desired;
+        if (a.readyState === 0) a.load();
+        if (playing) a.play();
+      } catch {}
+    }
+  }, [selectedJudge, timeline]);
 
   function pauseAllAudio() {
     audioRefs.current.forEach((a) => {
@@ -398,20 +508,113 @@ export default function ResultsPackagePage() {
           </div>
           <div className={styles.sectionBody}>
             {timeline.timeline.videoUrl ? (
-              <video
-                ref={videoRef}
-                className={styles.video}
-                src={timeline.timeline.videoUrl}
-                controls
-                onPlay={() => {
-                  setPlaying(true);
-                  if (selectedJudge) playSelectedAudio();
-                }}
-                onPause={() => {
-                  setPlaying(false);
-                  pauseAllAudio();
-                }}
-              />
+              <div className={styles.videoWrap}>
+                <video
+                  ref={videoRef}
+                  className={styles.video}
+                  src={timeline.timeline.videoUrl}
+                  muted={videoMuted}
+                  playsInline
+                  onClick={() => {
+                    const v = videoRef.current;
+                    if (!v) return;
+                    const next = !v.muted;
+                    v.muted = next;
+                    setVideoMuted(next);
+                  }}
+                />
+                {/* UI overlay pinned to video area only (not the whole wrap) */}
+                <div className={styles.videoUiOverlay} aria-hidden={!hasVideo}>
+                  <button
+                    type="button"
+                    className={styles.muteBtn}
+                    aria-label={videoMuted ? "Unmute video" : "Mute video"}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const v = videoRef.current;
+                      if (!v) return;
+                      const next = !videoMuted;
+                      v.muted = next;
+                      setVideoMuted(next);
+                    }}
+                  >
+                    {videoMuted ? (
+                      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                        <path fill="currentColor" d="M16.5 12c0-1.77-.77-3.35-2-4.44v8.88c1.23-1.09 2-2.67 2-4.44zM5 9v6h4l5 5V4L9 9H5zm12.59 3l1.91 1.91-1.41 1.41L16.17 13l-1.91 1.91-1.41-1.41L14.76 11l-1.91-1.91 1.41-1.41L16.17 9l1.91-1.91 1.41 1.41L17.59 11z"/>
+                      </svg>
+                    ) : (
+                      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                        <path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3zm11.5 3c0-1.77-.77-3.35-2-4.44v8.88c1.23-1.09 2-2.67 2-4.44zM14 3.23v2.06c2.89 1 5 3.77 5 6.71s-2.11 5.71-5 6.71v2.06c4.01-1.12 7-4.89 7-8.77s-2.99-7.65-7-8.77z"/>
+                      </svg>
+                    )}
+                  </button>
+                </div>
+                <div className={styles.playerBox}>
+                  <div className={styles.playerTop}>
+                    {!playing ? (
+                      <button
+                        className={styles.btn}
+                        onClick={() => {
+                          playMaster();
+                        }}
+                      >
+                        Play
+                      </button>
+                    ) : (
+                      <button
+                        className={styles.btn}
+                        onClick={() => {
+                          pauseMaster();
+                        }}
+                      >
+                        Pause
+                      </button>
+                    )}
+                    <div className={styles.time}>
+                      {Math.floor(nowT / 60).toString().padStart(2, "0")}:{Math.floor(nowT % 60)
+                        .toString()
+                        .padStart(2, "0")} / {Math.floor(durationSec / 60).toString().padStart(2, "0")}:{
+                        Math.floor(durationSec % 60)
+                          .toString()
+                          .padStart(2, "0")
+                      }
+                    </div>
+                  </div>
+                  <input
+                    className={styles.scrubber}
+                    type="range"
+                    min={0}
+                    max={durationSec}
+                    step={0.05}
+                    value={nowT}
+                    onMouseDown={() => {
+                      scrubWasPlayingRef.current = playing;
+                      if (playing) pauseMaster();
+                      setScrubbing(true);
+                    }}
+                    onTouchStart={() => {
+                      scrubWasPlayingRef.current = playing;
+                      if (playing) pauseMaster();
+                      setScrubbing(true);
+                    }}
+                    onChange={(e) => {
+                      const t = Number(e.target.value);
+                      setMasterTime(t);
+                      setSnapRev((r) => r + 1);
+                    }}
+                    onMouseUp={() => {
+                      setScrubbing(false);
+                      jsClockAnchor.current = { startedAtMs: Date.now(), baseNow: nowT };
+                      if (scrubWasPlayingRef.current) playMaster();
+                    }}
+                    onTouchEnd={() => {
+                      setScrubbing(false);
+                      jsClockAnchor.current = { startedAtMs: Date.now(), baseNow: nowT };
+                      if (scrubWasPlayingRef.current) playMaster();
+                    }}
+                  />
+                </div>
+              </div>
             ) : (
               <div className={styles.playerBox}>
                 <div className={styles.playerTop}>
@@ -420,9 +623,7 @@ export default function ResultsPackagePage() {
                     <button
                       className={styles.btn}
                       onClick={() => {
-                        setPlaying(true);
-                        jsClockAnchor.current = { startedAtMs: Date.now(), baseNow: nowT };
-                        if (selectedJudge) playSelectedAudio();
+                        playMaster();
                       }}
                     >
                       Play
@@ -431,8 +632,7 @@ export default function ResultsPackagePage() {
                     <button
                       className={styles.btn}
                       onClick={() => {
-                        setPlaying(false);
-                        pauseAllAudio();
+                        pauseMaster();
                       }}
                     >
                       Pause
@@ -443,18 +643,33 @@ export default function ResultsPackagePage() {
                   className={styles.scrubber}
                   type="range"
                   min={0}
-                  max={Math.max(1, Math.floor((timeline.timeline.durationMs || 0) / 1000))}
+                  max={durationSec}
                   step={0.05}
                   value={nowT}
                   onChange={(e) => {
                     const t = Number(e.target.value);
-                    setNowT(t);
-                    if (playing) jsClockAnchor.current = { startedAtMs: Date.now(), baseNow: t };
-                    if (selectedJudge) {
-                      const a = audioRefs.current.get(selectedJudge);
-                      if (a) a.currentTime = Math.max(0, t - getOffsetMs(selectedJudge) / 1000);
-                    }
+                    setMasterTime(t);
                     setSnapRev((r) => r + 1);
+                  }}
+                  onMouseDown={() => {
+                    scrubWasPlayingRef.current = playing;
+                    if (playing) pauseMaster();
+                    setScrubbing(true);
+                  }}
+                  onTouchStart={() => {
+                    scrubWasPlayingRef.current = playing;
+                    if (playing) pauseMaster();
+                    setScrubbing(true);
+                  }}
+                  onMouseUp={() => {
+                    setScrubbing(false);
+                    jsClockAnchor.current = { startedAtMs: Date.now(), baseNow: nowT };
+                    if (scrubWasPlayingRef.current) playMaster();
+                  }}
+                  onTouchEnd={() => {
+                    setScrubbing(false);
+                    jsClockAnchor.current = { startedAtMs: Date.now(), baseNow: nowT };
+                    if (scrubWasPlayingRef.current) playMaster();
                   }}
                 />
               </div>
@@ -478,15 +693,28 @@ export default function ResultsPackagePage() {
                 const offsetSec = (j.audio?.offsetMs || 0) / 1000;
                 const ended = !!(aEl && isFinite(aEl.duration) && nowT - offsetSec >= aEl.duration - 0.05);
                 return (
-                  <div key={key} className={styles.judgeItem}>
-                    <label className={styles.judgeHeader}>
-                      <input
-                        type="radio"
-                        name="judge"
-                        checked={selectedJudge === key}
-                        onChange={() => setSelectedJudge(key)}
-                        disabled={noAudio || notSupported}
-                      />
+                  <div
+                    key={key}
+                    className={[
+                      styles.judgeItem,
+                      selectedJudge === key ? styles.judgeItemSelected : "",
+                      (noAudio || notSupported) ? styles.judgeItemDisabled : "",
+                    ].filter(Boolean).join(" ")}
+                    onClick={() => {
+                      if (noAudio || notSupported) return;
+                      setSelectedJudge(key);
+                    }}
+                    role="button"
+                    aria-pressed={selectedJudge === key}
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        if (!(noAudio || notSupported)) setSelectedJudge(key);
+                      }
+                    }}
+                  >
+                    <div className={styles.judgeHeader}>
                       <span className={styles.dot} style={{ backgroundColor: j.color }} />
                       <span className={styles.judgeName}>
                         {categoryNameByJudgeId[key] || "—"} — {judgeEmailById[key] || j.judgeDisplayName || key}
@@ -494,7 +722,7 @@ export default function ResultsPackagePage() {
                       {noAudio && <span className={styles.badgeMuted}>No audio</span>}
                       {!noAudio && notSupported && <span className={styles.badgeInfo}>Unsupported</span>}
                       {!noAudio && ended && <span className={styles.badgeInfo}>Finished</span>}
-                    </label>
+                    </div>
                     {j.audio?.audioUrl && (
                       <audio
                         ref={(el) => {

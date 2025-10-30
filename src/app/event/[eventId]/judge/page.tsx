@@ -155,6 +155,7 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onFinalUse
   const lastSampleSecRef = useRef<number>(-1);
   const [avgAll, setAvgAll] = useState<number>(50);
   const [hasInteracted, setHasInteracted] = useState<boolean>(false);
+  const firstMountAtRef = useRef<number>(0);
 
   useEffect(() => {
     // Reset only on first mount; do not reset on scoringEnabled toggle or host actions
@@ -173,6 +174,8 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onFinalUse
     // Intentionally run only on mount/unmount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  
 
   // Load saved samples from LocalStorage (to survive reloads) and initialize avgAll
   useEffect(() => {
@@ -395,9 +398,15 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onFinalUse
   const audioChunksRef = useRef<Blob[]>([]);
   const [recording, setRecording] = useState(false);
   const recordTimerRef = useRef<number | null>(null);
+  const startingRef = useRef<boolean>(false); // avoid concurrent start attempts
   // Live level meter
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
+  const gainRef = useRef<GainNode | null>(null);
+  const destNodeRef = useRef<MediaStreamAudioDestinationNode | null>(null);
+  const keepAliveGainRef = useRef<GainNode | null>(null);
+  const recStreamRef = useRef<MediaStream | null>(null);
+  const useProcessedRef = useRef<boolean>(false);
   const vuRafRef = useRef<number | null>(null);
   const [vu, setVu] = useState(0);
   const [muted, setMuted] = useState(false);
@@ -408,6 +417,15 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onFinalUse
   const [uploadedPath, setUploadedPath] = useState<string | null>(null);
   const uploadedPathRef = useRef<string | null>(null);
   useEffect(() => { uploadedPathRef.current = uploadedPath; }, [uploadedPath]);
+  const [needsGesture, setNeedsGesture] = useState<boolean>(false);
+  const resumeAudioContext = useCallback(async () => {
+    try {
+      const ctx = audioCtxRef.current as any;
+      if (ctx && typeof ctx.resume === 'function' && ctx.state !== 'running') {
+        await ctx.resume();
+      }
+    } catch { /* ignore */ }
+  }, []);
   const [audioError, setAudioError] = useState<string | null>(null);
   const uploadingRef = useRef<boolean>(false);
 
@@ -430,18 +448,17 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onFinalUse
     void postJudgeStatus(eventId, perfId, { evaluating, micEnabled }).catch(() => void 0);
   }, [eventId, perfId, statusKey]);
   useEffect(() => {
-    const evaluating = true;
-    const micEnabled = !muted;
-    postStatus(evaluating, micEnabled);
-  }, [postStatus, muted]);
+    if (!scoringEnabled) return;
+    postStatus(true, !muted);
+  }, [postStatus, muted, scoringEnabled]);
   useEffect(() => {
     return () => {
       // Suppress StrictMode double-invoke cleanup immediately after mount
       const elapsed = Date.now() - mountAtRef.current;
       if (elapsed < JUDGE_STATUS_DEDUP_MS) return;
-      const evaluating = false;
-      const micEnabled = !mutedRef.current;
-      postStatus(evaluating, micEnabled);
+      if (lastStatusRef.current?.evaluating) {
+        postStatus(false, !mutedRef.current);
+      }
     };
   }, [postStatus]);
 
@@ -485,6 +502,9 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onFinalUse
   const startRecording = useCallback(async () => {
     setAudioError(null);
     try {
+      if (startingRef.current) return;
+      startingRef.current = true;
+      if (mediaRecRef.current && mediaRecRef.current.state === 'recording') return;
       // Choose a valid (live) stream: reuse shared if possible, otherwise request a new one
       const hasLiveAudio = (st: MediaStream | null | undefined) => !!st && st.getAudioTracks().some((t) => t.readyState === "live");
       let s: MediaStream | null = hasLiveAudio(micStream) ? micStream! : null;
@@ -502,19 +522,45 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onFinalUse
       }
       // Ensure audio tracks are enabled
       try { s.getAudioTracks().forEach((t) => (t.enabled = true)); } catch { /* ignore */ }
-      // Setup analyser for VU meter
+      // Setup WebAudio graph: mic -> gain -> analyser & destination (MediaStream)
       try {
         const AC: any = (window as any).AudioContext || (window as any).webkitAudioContext;
         const ctx: AudioContext | null = audioCtxRef.current ?? (AC ? new AC() : null);
         if (ctx) {
           audioCtxRef.current = ctx;
           const src = ctx.createMediaStreamSource(s);
+          const gain = ctx.createGain();
           const analyser = ctx.createAnalyser();
+          const dest = ctx.createMediaStreamDestination();
           // Try to resume context if suspended (autoplay policies)
           try { if ((ctx as any).state === "suspended") { await (ctx as any).resume(); } } catch { /* ignore */ }
+          // If still suspended (no gesture), ask user to enable and postpone recorder start
+          if ((ctx as any).state !== 'running') {
+            setNeedsGesture(true);
+            return;
+          }
+          // Wire graph
+          try {
+            src.connect(gain);
+            gain.connect(analyser);
+            gain.connect(dest);
+            // Keep the graph active in some browsers by connecting to destination via zero-gain node (inaudible)
+            const keepAlive = ctx.createGain();
+            keepAlive.gain.value = 0;
+            gain.connect(keepAlive);
+            keepAlive.connect(ctx.destination);
+            keepAliveGainRef.current = keepAlive;
+          } catch { /* ignore */ }
+          // Store refs
+          gainRef.current = gain;
+          destNodeRef.current = dest;
+          // Apply initial mute state immediately to the gain node (covers case when user muted before recording started)
+          try {
+            gain.gain.value = mutedRef.current ? 0 : 1;
+          } catch { /* ignore */ }
+          // VU settings
           analyser.fftSize = 2048;
           analyser.smoothingTimeConstant = 0.85;
-          src.connect(analyser);
           analyserRef.current = analyser;
           const data = new Uint8Array(analyser.fftSize);
           const tick = () => {
@@ -537,52 +583,100 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onFinalUse
       } catch {
         // Ignore analyser errors
       }
-      // Prefer Safari-friendly AAC; then fall back to WebM/Opus
-      const preferred: string[] = [
-        "audio/mp4;codecs=aac",
-        "audio/mp4",
-        "audio/webm;codecs=opus",
-        "audio/webm",
-      ];
-      const mime = preferred.find((m) => (window as any).MediaRecorder?.isTypeSupported?.(m)) || "audio/webm";
-      const mr = new MediaRecorder(s, { mimeType: mime, audioBitsPerSecond: 96000 });
+      // Pick MIME per browser: Chrome/Edge/Firefox -> WebM/Opus; Safari -> AAC/MP4
+      const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+      const isSafari = /Safari\//.test(ua) && !/Chrome\//.test(ua) && !/CriOS\//.test(ua) && !/Android/.test(ua);
+      const preferred: string[] = isSafari
+        ? [
+            "audio/mp4;codecs=aac",
+            "audio/mp4",
+            "audio/webm;codecs=opus",
+            "audio/webm",
+          ]
+        : [
+            "audio/webm;codecs=opus",
+            "audio/webm",
+            "audio/mp4;codecs=aac",
+            "audio/mp4",
+          ];
+      const mime = preferred.find((m) => (window as any).MediaRecorder?.isTypeSupported?.(m)) || (isSafari ? "audio/mp4" : "audio/webm");
+      // Prefer processed stream (GainNode-controlled) whenever available; fallback to raw mic only if destination is missing
+      const canProcess = !!destNodeRef.current;
+      const recStream: MediaStream = canProcess ? (destNodeRef.current as MediaStreamAudioDestinationNode).stream : s;
+      useProcessedRef.current = canProcess;
+      const mr: MediaRecorder = new MediaRecorder(recStream, { mimeType: mime, audioBitsPerSecond: 96000 });
+      recStreamRef.current = recStream;
       audioChunksRef.current = [];
       mr.ondataavailable = (ev) => {
-        // Always collect chunks to avoid empty blobs on stop; mute affects VU/label only
+        // Always collect chunks to avoid empty blobs on stop; when muted, chunks encode silence via GainNode
         if (ev.data && ev.data.size > 0) audioChunksRef.current.push(ev.data);
       };
       mr.onstop = () => {
-        const blob = new Blob(audioChunksRef.current, { type: mime });
-        const url = URL.createObjectURL(blob);
-        setAudioUrl(url);
-        if (!uploadedPathRef.current) {
-          void uploadAudio(blob);
-        }
-        // Only stop local tracks; keep shared stream alive across performances
-        if (!shared) {
-          s.getTracks().forEach((t) => t.stop());
-        }
-        // Stop VU meter and close audio context
-        if (vuRafRef.current) {
-          window.cancelAnimationFrame(vuRafRef.current);
-          vuRafRef.current = null;
-        }
-        try { analyserRef.current = null; } catch {}
-        try { audioCtxRef.current?.close(); } catch {}
-        audioCtxRef.current = null;
-        setVu(0);
+        // Some browsers dispatch the final dataavailable slightly after stop.
+        // Retry a few times before finalizing to avoid zero-size blobs.
+        const finalize = (attempt: number = 0) => {
+          if (audioChunksRef.current.length === 0 && attempt < 10) {
+            window.setTimeout(() => finalize(attempt + 1), 50);
+            return;
+          }
+          const blob = new Blob(audioChunksRef.current, { type: mime });
+          const url = URL.createObjectURL(blob);
+          setAudioUrl(url);
+          if (!uploadedPathRef.current) {
+            void uploadAudio(blob);
+          }
+          // Only stop local tracks; keep shared stream alive across performances
+          if (!shared) {
+            s.getTracks().forEach((t) => t.stop());
+          }
+          // Stop VU meter and close audio context
+          if (vuRafRef.current) {
+            window.cancelAnimationFrame(vuRafRef.current);
+            vuRafRef.current = null;
+          }
+          try { analyserRef.current = null; } catch {}
+          try { gainRef.current = null; } catch {}
+          try { destNodeRef.current = null; } catch {}
+          try { audioCtxRef.current?.close(); } catch {}
+          audioCtxRef.current = null;
+          setVu(0);
+        };
+        finalize();
       };
-      // Use shorter timeslice so we always get some dataavailable before stop
-      mr.start(1000);
+      // Use short timeslice so we always receive at least one dataavailable chunk before stopping
+      mr.start(300);
       mediaRecRef.current = mr;
       setRecording(true);
+      setNeedsGesture(false);
       setRecordSec(0);
       if (recordTimerRef.current) window.clearInterval(recordTimerRef.current);
       recordTimerRef.current = window.setInterval(() => setRecordSec((s) => s + 1), 1000);
+      // Keep tracks enabled; muting is handled via GainNode so recorder continues to emit data
+      try { recStreamRef.current?.getAudioTracks().forEach((t) => (t.enabled = true)); } catch { /* ignore */ }
+      // Also attempt to resume AudioContext ASAP in case browser required gesture
+      void resumeAudioContext();
     } catch (e) {
       setAudioError(e instanceof Error ? e.message : "Failed to start recording");
+    } finally {
+      startingRef.current = false;
     }
   }, [uploadAudio]);
+
+  // Apply mute by changing gain to 0/1 on the audio graph; recording continues with silence when muted
+  useEffect(() => {
+    const ctx = audioCtxRef.current;
+    const g = gainRef.current;
+    if (!ctx || !g) return;
+    try { if ((ctx as any).state === "suspended") { (ctx as any).resume?.(); } } catch { /* ignore */ }
+    try {
+      const t = (ctx as any).currentTime || 0;
+      // Fast, click-free transition
+      g.gain.cancelScheduledValues(t);
+      g.gain.setTargetAtTime(muted ? 0 : 1, t, 0.01);
+    } catch { /* ignore */ }
+    // Keep MediaStream tracks enabled at all times; muting is applied via GainNode
+    try { recStreamRef.current?.getAudioTracks().forEach((tr) => (tr.enabled = true)); } catch { /* ignore */ }
+  }, [muted]);
 
   const stopRecordingInternal = useCallback(() => {
     const mr = mediaRecRef.current;
@@ -599,6 +693,7 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onFinalUse
 
   // Start on mount; cleanup on unmount
   useEffect(() => {
+    firstMountAtRef.current = Date.now();
     void startRecording();
     // One-time user-interaction fallback to resume AudioContext if browser policy requires it
     const resumeOnTap = async () => {
@@ -611,6 +706,11 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onFinalUse
     };
     window.addEventListener('click', resumeOnTap, { capture: true, once: true } as any);
     return () => {
+      // Avoid stopping the recorder during React StrictMode's intentional re-mount in dev
+      // Skip cleanup if unmounted very shortly after first mount (simulated cycle)
+      if (Date.now() - firstMountAtRef.current < 2000) {
+        return;
+      }
       try { stopRecordingInternal(); } catch { /* ignore */ }
       if (audioUrl) URL.revokeObjectURL(audioUrl);
       try { window.removeEventListener('click', resumeOnTap as any, { capture: true } as any); } catch { /* ignore */ }
@@ -666,10 +766,15 @@ function ScoringView({ eventId, perfId, perfName, onFinalScoreChange, onFinalUse
         )}
 
         <div className={styles.audioSection}>
+          {needsGesture && (
+            <div className={styles.notice} role="status" aria-live="polite" style={{ marginBottom: 8 }}>
+              Please click to enable audio processing. <button className={styles.linkBtn} onClick={async () => { await resumeAudioContext(); await startRecording(); }}>Enable audio</button>
+            </div>
+          )}
           <div className={styles.controlsRow}>
             <button
               className={muted ? styles.btnDanger : styles.btn}
-              onClick={() => setMuted((m) => !m)}
+              onClick={async () => { await resumeAudioContext(); setMuted((m) => !m); }}
               disabled={!perfId}
             >{muted ? "MICROPHONE MUTED" : "MICROPHONE ON"}</button>
             <button className={styles.btn} onClick={onPingHost} disabled={!perfId}>Notify host</button>
@@ -875,21 +980,8 @@ export default function JudgePage() {
     setSkew(serverNow);
     const inProg = perfs.find((p) => p.status === "In Progress");
     if (inProg) {
-      // If judge finalized this performance, go directly to Summary after reload
-      try {
-        const finalized = typeof window !== "undefined"
-          ? (window.localStorage.getItem(`judge:finalized:${eventId}:${inProg.id}`)
-            || window.localStorage.getItem(`judge:completed:${eventId}:${inProg.id}`))
-          : null;
-        if (finalized) {
-          setActivePerfId(inProg.id);
-          lastScoredPerfIdRef.current = inProg.id;
-          try { if (typeof window !== "undefined") sessionStorage.setItem(storageKey, inProg.id); } catch {}
-          setMode("summary");
-          setCountdownMs(0);
-          return;
-        }
-      } catch { /* ignore */ }
+      // When a performance is actively In Progress, always go to scoring/countdown.
+      // Do not auto-redirect to Summary based on previous local flags to avoid premature stop.
       const startedAtMs = toMillis((inProg as Performance).startedAt);
       const nowSkewed = Date.now() + skewRef.current;
       // Countdown strictly to startedAt (no artificial delay)

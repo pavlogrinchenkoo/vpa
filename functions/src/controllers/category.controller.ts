@@ -57,14 +57,28 @@ export class CategoryController {
         blockId,
       };
 
+      // Determine email to echo back in response for UI convenience
+      // Prefer the provided judgeEmail; otherwise, try resolving from judgeId (if set)
+      let judgeEmailOut: string | null = null;
+      if (typeof judgeEmail === "string") {
+        judgeEmailOut = judgeEmail;
+      } else if (judgeId) {
+        try {
+          const u = await getAuth().getUser(judgeId);
+          judgeEmailOut = u.email ?? null;
+        } catch {
+          // ignore
+        }
+      }
+
       if (categoryId) {
         const updated = await this.model.update(eventId, categoryId, payload);
         if (!updated) throw new AppError("Category not found", 404, "CATEGORY_NOT_FOUND");
-        res.status(200).json(updated);
+        res.status(200).json({...updated, judgeEmail: judgeEmailOut});
       } else {
         const created = await this.model.create(eventId, payload);
         // Echo judgeEmail in response for convenience (used by UI)
-        res.status(201).json({...created, judgeEmail: judgeEmail ?? null});
+        res.status(201).json({...created, judgeEmail: judgeEmailOut});
       }
     },
     createValidationOptions(

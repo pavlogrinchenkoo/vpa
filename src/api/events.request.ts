@@ -1,4 +1,5 @@
 import { request } from "@/api/request";
+import { DEFAULT_COLOR } from "@/lib/colorPalette";
 
 // Types
 export type CreateEventRequest = {
@@ -196,14 +197,21 @@ export async function getEvent(eventId: string): Promise<EventDetails> {
     const status: Performance["status"] = rawStatus === "In Progress"
       ? "In Progress"
       : (rawStatus === "Evaluated" ? "Evaluated" : "Pending");
-    const scoringEnabled: boolean | undefined = typeof (rp as any).scoringEnabled === "boolean"
-      ? Boolean((rp as any).scoringEnabled)
+    const scoringEnabledRaw = (rp as Record<string, unknown>).scoringEnabled;
+    const scoringEnabled: boolean | undefined = typeof scoringEnabledRaw === "boolean"
+      ? scoringEnabledRaw
       : (status === "In Progress" ? true : undefined);
     const toIso = (v: unknown): string | null => {
       if (typeof v === "string") return v;
-      if (v && typeof v === "object" && ("_seconds" in (v as any) || "seconds" in (v as any))) {
-        const sec = (v as any)._seconds ?? (v as any).seconds;
-        if (typeof sec === "number" && isFinite(sec)) return new Date(sec * 1000).toISOString();
+      if (v && typeof v === "object") {
+        const rec = v as Record<string, unknown>;
+        const sec =
+          typeof rec._seconds === "number" && isFinite(rec._seconds)
+            ? rec._seconds
+            : typeof rec.seconds === "number" && isFinite(rec.seconds)
+              ? rec.seconds
+              : undefined;
+        if (typeof sec === "number") return new Date(sec * 1000).toISOString();
       }
       return null;
     };
