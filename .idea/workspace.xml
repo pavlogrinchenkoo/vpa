@@ -4,18 +4,11 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="e8661e51-9ffd-4eea-a26c-d7edf300e46c" name="Changes" comment="">
+    <list default="true" id="e8661e51-9ffd-4eea-a26c-d7edf300e46c" name="Changes" comment="[EVENTS] Enhanced judge timeline visualization: removed limit on displayed judges, introduced category toggles, preserved visibility states, and improved paused graph behavior in host view.">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/docs/env.local.example" beforeDir="false" afterPath="$PROJECT_DIR$/docs/env.local.example" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/functions/src/controllers/category.controller.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/controllers/category.controller.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/next.config.ts" beforeDir="false" afterPath="$PROJECT_DIR$/next.config.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/api/events.request.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/api/events.request.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/judge/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/event/[eventId]/judge/page.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/results/[performanceId]/page.module.scss" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/event/[eventId]/results/[performanceId]/page.module.scss" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/event/[eventId]/results/[performanceId]/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/event/[eventId]/results/[performanceId]/page.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/app/events/[eventId]/admin/results/LeaderboardSection.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/app/events/[eventId]/admin/results/LeaderboardSection.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/components/views/EventSetupView/EventSetupView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/src/components/views/EventSetupView/EventSetupView.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/functions/src/services/export.service.ts" beforeDir="false" afterPath="$PROJECT_DIR$/functions/src/services/export.service.ts" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/lib/config.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/lib/config.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tsconfig.json" beforeDir="false" afterPath="$PROJECT_DIR$/tsconfig.json" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -96,6 +89,8 @@
       <recent name="$PROJECT_DIR$/src/components/ui/Alert" />
     </key>
     <key name="MoveFile.RECENT_KEYS">
+      <recent name="$PROJECT_DIR$/Untitled spreadsheet" />
+      <recent name="$PROJECT_DIR$" />
       <recent name="$PROJECT_DIR$/src/components/ui/Button" />
       <recent name="$PROJECT_DIR$/functions" />
       <recent name="$PROJECT_DIR$/src" />
@@ -173,7 +168,7 @@
       <workItem from="1761669323193" duration="8710000" />
       <workItem from="1761715510973" duration="295000" />
       <workItem from="1761733642469" duration="34626000" />
-      <workItem from="1761832246398" duration="7247000" />
+      <workItem from="1761832246398" duration="25989000" />
     </task>
     <task id="LOCAL-00001" summary="[INIT] Init project">
       <option name="closed" value="true" />
@@ -343,7 +338,23 @@
       <option name="project" value="LOCAL" />
       <updated>1761773471302</updated>
     </task>
-    <option name="localTasksCounter" value="22" />
+    <task id="LOCAL-00022" summary="[EVENTS] Enhanced recording workflows and audio handling: refactored GainNode-based mute logic, improved audio context state recovery, and optimized MediaRecorder setup. Added judge timeline video duration tracking and scrubbing state management.">
+      <option name="closed" value="true" />
+      <created>1761853094343</created>
+      <option name="number" value="00022" />
+      <option name="presentableId" value="LOCAL-00022" />
+      <option name="project" value="LOCAL" />
+      <updated>1761853094343</updated>
+    </task>
+    <task id="LOCAL-00023" summary="[EVENTS] Enhanced judge timeline visualization: removed limit on displayed judges, introduced category toggles, preserved visibility states, and improved paused graph behavior in host view.">
+      <option name="closed" value="true" />
+      <created>1761855690461</created>
+      <option name="number" value="00023" />
+      <option name="presentableId" value="LOCAL-00023" />
+      <option name="project" value="LOCAL" />
+      <updated>1761855690461</updated>
+    </task>
+    <option name="localTasksCounter" value="24" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -381,7 +392,10 @@
     <MESSAGE value="[EVENTS] Added audio and video file management with signed read URLs for judges and hosts." />
     <MESSAGE value="[EVENTS] Improved CTA visibility logic, updated page results imports, and refined layout styles." />
     <MESSAGE value="[EVENTS] Refactored EventSetupView for improved performance, usability, and floating CTA logic; updated styling for consistency and readability." />
-    <option name="LAST_COMMIT_MESSAGE" value="[EVENTS] Refactored EventSetupView for improved performance, usability, and floating CTA logic; updated styling for consistency and readability." />
+    <MESSAGE value="[EVENTS] Improved audio recording workflow with enhanced mute handling, optimized WebAudio API usage, and better support for autoplay policies; refined video controls for synchronized playback." />
+    <MESSAGE value="[EVENTS] Enhanced recording workflows and audio handling: refactored GainNode-based mute logic, improved audio context state recovery, and optimized MediaRecorder setup. Added judge timeline video duration tracking and scrubbing state management." />
+    <MESSAGE value="[EVENTS] Enhanced judge timeline visualization: removed limit on displayed judges, introduced category toggles, preserved visibility states, and improved paused graph behavior in host view." />
+    <option name="LAST_COMMIT_MESSAGE" value="[EVENTS] Enhanced judge timeline visualization: removed limit on displayed judges, introduced category toggles, preserved visibility states, and improved paused graph behavior in host view." />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>
